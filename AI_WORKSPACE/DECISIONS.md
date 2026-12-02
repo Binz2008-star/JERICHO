@@ -15,3 +15,5 @@
 - D14 LocalProcessSandbox is DEV ONLY, `isolated=false`; production requires isolated provider — Implemented; E2B BLOCKED.
 - D15 Cost accounting in integer micro-USD, prices injected (never hardcoded) — Verified (unit tests).
 - D16 Evals/economics spike (EXPERIMENT_001) before further UI work — Approved by owner 2026-11-23; local part Verified, live part BLOCKED.
+- D17 Local run store: sql.js (SQLite WASM). node:sqlite absent on Node 20.20.2; better-sqlite3 native build fails in this environment (fchown). No ORM. Auth library still unchosen (D8); store takes a server principal, never a client user_id.
+- D18 Neon: explored 2026-11-23. Control plane would be one project with shared schema when authorized. Generated-app isolation stays D10 (project-per-tenant is Neon’s recommended strong option; branch-per-tenant is the wrong tool). BLOCKED: no key, no cap, no owner choice. Driver not added.

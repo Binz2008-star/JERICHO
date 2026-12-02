@@ -1,5 +1,7 @@
 # Progress
 - M0 Audit/architecture: complete. Repo was empty; env has no GITHUB/NEON/E2B/AI keys (BLOCKED integrations).
 - M1 Local foundation: complete, verified locally. CI workflow written, never run remotely.
-- Next: M2 slice 1 (see MVP_PLAN.md).
+- M2 local run cycle: on `feature/grok-run-store`. See `ACCEPTANCE_M2.md` and `BRANCHES.md`. main is not a merge target.
 - Experiment 001 (owner-approved): built sandbox adapter, constrained builder, cost accounting; 30 local lifecycles 0 failures. Live AI/E2B/Neon still BLOCKED. See EXPERIMENT_001.md.
+- Frontend foundation (Grok): bilingual Start / Build / Publish shells with honest demo placeholders. Branch feature/grok-frontend-ux. Real generation and sandbox preview remain BLOCKED.
+- Review fixes (post NO-GO): desktop shows both panels (mobile-only hide via CSS); Publish button stays disabled with reason; system chat messages store keys and re-render on language switch; messages unit tests added.

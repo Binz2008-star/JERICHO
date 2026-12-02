@@ -14,7 +14,8 @@
   "dependencies": {
     "@hono/node-server": "^2.1.11",
     "@jericho/shared": "workspace:*",
-    "hono": "^4.13.20"
+    "hono": "^4.13.20",
+    "sql.js": "^1.12.0"
   },
   "devDependencies": {
     "@types/node": "^22.0.0"

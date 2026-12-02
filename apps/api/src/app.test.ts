@@ -1,8 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { createApp } from "./app";
+import { createServerApp } from "./local-app";
+import { RunStore } from "./run-store";
 
 const post = (body: unknown) =>
   createApp().request("/projects/validate", { method: "POST", body: JSON.stringify(body), headers: { "content-type": "application/json" } });
+
+async function localApp() {
+  const store = await RunStore.open();
+  return createApp({ principal: { userId: "alice" }, store, pollForMs: 80 });
+}
 
 describe("api", () => {
   it("health", async () => { expect((await createApp().request("/health")).status).toBe(200); });
@@ -11,5 +18,99 @@ describe("api", () => {
   it("rejects malformed JSON", async () => {
     const r = await createApp().request("/projects/validate", { method: "POST", body: "{", headers: { "content-type": "application/json" } });
     expect(r.status).toBe(400);
+  });
+
+  it("SSE replays events after Last-Event-ID", async () => {
+    const full = await createApp().request("/runs/demo/events");
+    const text = await full.text();
+    expect(text).toContain("id: 1");
+    expect(text).toContain("id: 3");
+
+    const replay = await createApp().request("/runs/demo/events", { headers: { "last-event-id": "2" } });
+    const body = await replay.text();
+    expect(body).not.toContain("id: 1");
+    expect(body).not.toContain("id: 2");
+    expect(body).toContain("id: 3");
+    expect(body).toContain("previewUrl");
+  });
+
+  it("SSE returns 409 on unknown Last-Event-ID instead of silent replay", async () => {
+    const r = await createApp().request("/runs/demo/events", { headers: { "last-event-id": "expired" } });
+    expect(r.status).toBe(409);
+    const j = await r.json();
+    expect(j).toEqual({ ok: false, error: "event_log_gap" });
+  });
+
+  it("rejects /runs without a server principal", async () => {
+    const r = await createApp().request("/runs", { method: "POST", body: JSON.stringify({ projectId: "p", prompt: "a", locale: "en" }), headers: { "content-type": "application/json" } });
+    expect(r.status).toBe(401);
+  });
+
+  it("rejects a client-supplied user_id", async () => {
+    const app = await localApp();
+    const r = await app.request("/runs", { method: "POST", body: JSON.stringify({ projectId: "p", prompt: "a", locale: "en", user_id: "bob" }), headers: { "content-type": "application/json" } });
+    expect(r.status).toBe(400);
+  });
+
+  it("creates a run under the injected principal and replays events", async () => {
+    const app = await localApp();
+    const created = await app.request("/runs", { method: "POST", body: JSON.stringify({ projectId: "p", prompt: "booking", locale: "ar" }), headers: { "content-type": "application/json" } });
+    expect(created.status).toBe(201);
+    const body = await created.json() as { run: { id: string; userId: string } };
+    expect(body.run.userId).toBe("alice");
+    const events = await app.request(`/runs/${body.run.id}/events`);
+    expect(events.status).toBe(200);
+    expect(await events.text()).toContain("\"state\":\"created\"");
+  });
+
+  it("hides another user's run as not_found", async () => {
+    const store = await RunStore.open();
+    const alice = createApp({ principal: { userId: "alice" }, store });
+    const bob = createApp({ principal: { userId: "bob" }, store });
+    const created = await alice.request("/runs", { method: "POST", body: JSON.stringify({ projectId: "p", prompt: "a", locale: "en" }), headers: { "content-type": "application/json" } });
+    const id = ((await created.json()) as { run: { id: string } }).run.id;
+    const hidden = await bob.request(`/runs/${id}/events`);
+    expect(hidden.status).toBe(404);
+    expect(await hidden.json()).toEqual({ ok: false, error: "not_found" });
+  });
+
+  it("replays after Last-Event-ID and streams a later terminal event", async () => {
+    const store = await RunStore.open();
+    const app = createApp({ principal: { userId: "alice" }, store });
+    const created = await app.request("/runs", { method: "POST", body: JSON.stringify({ projectId: "p", prompt: "a", locale: "en" }), headers: { "content-type": "application/json" } });
+    const id = ((await created.json()) as { run: { id: string } }).run.id;
+    const pending = app.request(`/runs/${id}/events`, { headers: { "last-event-id": "1" } });
+    await new Promise((r) => setTimeout(r, 40));
+    store.append({ userId: "alice" }, id, "understanding", 1);
+    store.append({ userId: "alice" }, id, "planning", 2);
+    store.append({ userId: "alice" }, id, "generating", 3);
+    store.append({ userId: "alice" }, id, "preparing", 4);
+    store.append({ userId: "alice" }, id, "running", 5);
+    store.append({ userId: "alice" }, id, "testing", 6);
+    store.append({ userId: "alice" }, id, "preview_ready", 7);
+    const body = await (await pending).text();
+    expect(body).not.toContain("\"state\":\"created\"");
+    expect(body).toContain("\"state\":\"understanding\"");
+    expect(body).toContain("\"state\":\"preview_ready\"");
+    expect(store.get({ userId: "alice" }, id).state).toBe("preview_ready");
+  });
+
+  it("returns 409 on an unknown Last-Event-ID for a real run", async () => {
+    const store = await RunStore.open();
+    const app = createApp({ principal: { userId: "alice" }, store });
+    const created = await app.request("/runs", { method: "POST", body: JSON.stringify({ projectId: "p", prompt: "a", locale: "en" }), headers: { "content-type": "application/json" } });
+    const id = ((await created.json()) as { run: { id: string } }).run.id;
+    const gap = await app.request(`/runs/${id}/events`, { headers: { "last-event-id": "99" } });
+    expect(gap.status).toBe(409);
+    expect(store.get({ userId: "alice" }, id).state).toBe("created");
+  });
+
+  it("refuses runs unless a test principal is configured", async () => {
+    const closed = await createServerApp({});
+    const denied = await closed.request("/runs", { method: "POST", body: JSON.stringify({ projectId: "p", prompt: "a", locale: "en" }), headers: { "content-type": "application/json" } });
+    expect(denied.status).toBe(401);
+    const open = await createServerApp({ JERICHO_TEST_PRINCIPAL: "local-test" });
+    const created = await open.request("/runs", { method: "POST", body: JSON.stringify({ projectId: "p", prompt: "a", locale: "en", user_id: "bob" }), headers: { "content-type": "application/json" } });
+    expect(created.status).toBe(400);
   });
 });
