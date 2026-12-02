@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { RunStateSchema, isTerminal, type RunState } from "./run-state";
+import { RunStateSchema, isTerminal, type RunState } from "./run-state.ts";
 
 /** Wire event from the run SSE stream. Server assigns monotonic id. */
 export const RunEventSchema = z.strictObject({

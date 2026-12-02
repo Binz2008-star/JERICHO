@@ -6,3 +6,8 @@ NOT TESTED: browser E2E, RTL rendering, live AI, sandbox, Neon, CI on GitHub.
 ## Update 2026-11-23 (experiment 001)
 `pnpm check` PASS: shared 24, i18n 3, api 4, sandbox 7, builder 7 tests; build PASS. `pnpm audit --prod --audit-level=high` clean.
 Experiment run: 30 lifecycles, 0 failures (see EXPERIMENT_001_RESULTS.md). Local deterministic/DEV adapters only: no live AI, no E2B, no Neon, no browser E2E (all NOT TESTED/BLOCKED).
+
+## Update 2026-12-03 — Grok Run Store native Node smoke repair
+- Remote import `72b4d2b`, CI #17 ([run 46967290502](https://github.com/Binz2008-star/JERICHO/actions/runs/46967290502)): install, typecheck, test and build PASS; API smoke FAIL with `ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX` at `RunStoreError`; production audit SKIPPED.
+- Repair on `feature/api-native-ts-smoke-fix`: explicit class fields in both RunStore constructors, explicit `.ts` extensions in runtime imports, and `erasableSyntaxOnly` in API/shared TypeScript configs (locked TS 5.9.3). No dependency, authentication, persistence or workflow changes.
+- Acceptance: full unchanged CI including actual Node 22 built API smoke and production audit must pass on repair commit. Results pending remote CI; no claim of local rerun. Integration/merge remains NO-GO pending evidence. Rollback: revert this repair commit on the integration branch if needed.

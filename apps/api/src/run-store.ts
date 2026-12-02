@@ -41,9 +41,12 @@ export interface Lease {
 }
 
 export class RunStoreError extends Error {
-  constructor(readonly code: "not_found" | "forbidden" | "conflict" | "gap" | "invalid", message: string) {
+  readonly code: "not_found" | "forbidden" | "conflict" | "gap" | "invalid";
+
+  constructor(code: RunStoreError["code"], message: string) {
     super(message);
     this.name = "RunStoreError";
+    this.code = code;
   }
 }
 
@@ -115,12 +118,22 @@ function acquireLock(lockPath: string): number {
 }
 
 export class RunStore {
+  private db: Database;
+  private readonly path: string | null;
+  private readonly lockFd: number | null;
+  private readonly SQL: Awaited<ReturnType<typeof initSqlJs>>;
+
   private constructor(
-    private db: Database,
-    private readonly path: string | null,
-    private readonly lockFd: number | null,
-    private readonly SQL: Awaited<ReturnType<typeof initSqlJs>>,
-  ) {}
+    db: Database,
+    path: string | null,
+    lockFd: number | null,
+    SQL: Awaited<ReturnType<typeof initSqlJs>>,
+  ) {
+    this.db = db;
+    this.path = path;
+    this.lockFd = lockFd;
+    this.SQL = SQL;
+  }
 
   /** In-memory only. Not durable. For unit tests of logic. */
   static async open(): Promise<RunStore> {
