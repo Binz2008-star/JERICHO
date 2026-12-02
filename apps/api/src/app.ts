@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { CreateProjectInputSchema, eventsAfter, isTerminal, type RunEvent } from "@jericho/shared";
-import { RunStore, RunStoreError, type Principal, type StoredEvent } from "./run-store";
+import { RunStore, RunStoreError, type Principal, type StoredEvent } from "./run-store.ts";
 
 export interface AppOptions {
   /** Server-injected identity. Required for /runs. Never read from the body. */
