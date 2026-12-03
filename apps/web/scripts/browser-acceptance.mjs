@@ -38,20 +38,36 @@ try {
   await screenshot(page, "01-sign-in-desktop");
   await signup(page, alice, "Alice test");
   await screenshot(page, "02-start-desktop");
-  await page.getByLabel("What do you want to build today?").fill("Build a booking app for browser acceptance");
+  await page.getByLabel("What do you want to build today?").fill("Create a booking app with customers and a dashboard");
   const createdResponse = page.waitForResponse(r => r.url().endsWith("/runs") && r.request().method() === "POST");
   await page.locator(".start .cta").click();
   const created = await createdResponse;
   assert.equal(created.status(), 201);
   const { run } = await created.json();
   assert.match(run.projectId, /^[0-9a-f-]{36}$/);
-  await page.getByText("Build a booking app for browser acceptance", { exact: true }).waitFor();
-  await page.getByText("Run created", { exact: true }).waitFor();
-  await page.getByText("Demo preview — real sandbox not connected", { exact: true }).waitFor();
+  await page.getByText("Create a booking app with customers and a dashboard", { exact: true }).waitFor();
+  await page.locator(".booking-app.default").waitFor();
+  await page.getByLabel("Customer name", { exact: true }).fill("Acceptance customer");
+  await page.getByLabel("Date", { exact: true }).fill("2027-01-15");
+  await page.getByLabel("Time", { exact: true }).fill("10:30");
+  await button(page, "Add booking").click();
+  await page.locator(".booking-list").getByText("Acceptance customer", { exact: true }).waitFor();
   await screenshot(page, "03-build-desktop");
+  await page.locator(".composer textarea").fill("Make it more luxurious");
+  await page.locator(".composer button").click();
+  await page.locator(".booking-app.luxury").waitFor();
+  await page.locator(".booking-list").getByText("Acceptance customer", { exact: true }).waitFor();
+  await screenshot(page, "09-luxury-preview");
+  await page.locator(".composer textarea").fill("Add payment processing");
+  await page.locator(".composer button").click();
+  await page.getByText("That change is not supported. Your last working design and bookings are preserved.", { exact: true }).waitFor();
+  await page.locator(".booking-app.luxury").waitFor();
+  await page.locator(".booking-list").getByText("Acceptance customer", { exact: true }).waitFor();
+  await screenshot(page, "10-rejected-change");
   await page.locator(".composer textarea").fill("Make the theme simple");
   await page.locator(".composer button").click();
-  await page.getByText("Make the theme simple", { exact: true }).waitFor();
+  await page.locator(".booking-app.default").waitFor();
+  await page.locator(".booking-list").getByText("Acceptance customer", { exact: true }).waitFor();
   await button(page, "My projects").click();
   await page.locator(".project-card").waitFor();
   assert.equal(await page.locator(".project-card").count(), 1);
@@ -73,7 +89,8 @@ try {
   await page.getByRole("heading", { name: "What do you want to build today?" }).waitFor();
   await button(page, "My projects").click();
   await page.locator(".project-card").click();
-  await page.getByText("Build a booking app for browser acceptance", { exact: true }).waitFor();
+  await page.getByText("Create a booking app with customers and a dashboard", { exact: true }).waitFor();
+  await page.locator(".booking-list").getByText("Acceptance customer", { exact: true }).waitFor();
 
   // Actual mobile viewport and Arabic direction, no mock data.
   await page.setViewportSize({ width: 390, height: 844 });
@@ -98,12 +115,14 @@ try {
     await button(p, "My projects").click();
     await p.getByText("No projects yet. Start with an idea.", { exact: true }).waitFor();
     assert.equal((await b.request.get(base + "/projects/" + run.projectId + "/runs")).status(), 404);
+    assert.equal((await b.request.get(base + "/projects/" + run.projectId + "/preview")).status(), 404);
+    assert.equal((await b.request.post(base + "/projects/" + run.projectId + "/preview/bookings", {data:{customer:"Foreign",date:"2027-01-15",time:"10:30"}})).status(), 404);
     const denied = await b.request.post(base + "/runs", { data: { projectId: run.projectId, prompt: "foreign request", locale: "en" } });
     assert.equal(denied.status(), 404);
     await screenshot(p, "08-second-account-empty");
   } finally { await b.close(); }
   assert.deepEqual(errors, [], "uncaught page errors");
-  console.log("PASS: Chromium desktop/mobile, Arabic RTL, real signup/signin/signout, session reload, project/history, follow-up, cross-account isolation");
+  console.log("PASS: Chromium desktop/mobile, Arabic RTL, real accounts, persisted booking, luxury/simple themes, rejected unsupported edit, reload and cross-account isolation");
 } finally {
   await browser.close();
 }
