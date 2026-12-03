@@ -2,8 +2,8 @@ import { StrictMode, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { dir, t, type Locale, type MessageKey } from "@jericho/i18n";
 import "./styles.css";
-import { stateKey } from "./run-session";
-import { ApiError, createWorkspaceApi, type Project, type SavedRun, type SessionUser } from "./workspace-api";
+import { BookingPreview } from "./booking-preview";
+import { ApiError, createWorkspaceApi, type Project, type SavedRun, type SessionUser, type Preview, type BookingInput } from "./workspace-api";
 
 type View = "start" | "projects" | "build" | "publish";
 type MobileTab = "chat" | "app";
@@ -88,7 +88,7 @@ function App() {
 
   return <div className="app">
     <header className="topbar">
-      <div className="logo">JERICHO</div>
+      <div className="logo"><span className="brand-mark" aria-hidden="true">J</span><span>JERICHO</span><small>STUDIO</small></div>
       <div className="account-actions">
         {user && !checking && <><span className="account-name">{user.name}</span><button className="lang" disabled={busy} onClick={() => void logout()}>{tr("auth.sign_out")}</button></>}
         <button className="lang" onClick={() => setLocale(locale === "ar" ? "en" : "ar")}>{tr("lang.switch")}</button>
@@ -99,7 +99,7 @@ function App() {
     {checking ? <main className="main" role="status">{tr("status.loading")}</main> :
       user ? <Workspace key={user.id} locale={locale} onExpired={expire} /> :
       <main className="main">
-        <section className="auth-card card">
+        <section className="auth-card card"><p className="eyebrow">JERICHO STUDIO / LOCAL PREVIEW</p>
           <h1>{tr(signUp ? "auth.sign_up" : "auth.sign_in")}</h1>
           {logoutFailed ? <button className="primary" disabled={busy} onClick={() => void logout()}>{tr("auth.retry_logout")}</button> :
           <form onSubmit={e => { e.preventDefault(); void authenticate(e.currentTarget); }}>
@@ -121,6 +121,7 @@ function Workspace({ locale, onExpired }: { locale: Locale; onExpired: () => voi
   const [projects, setProjects] = useState<Project[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [runs, setRuns] = useState<SavedRun[]>([]);
+  const [preview, setPreview] = useState<Preview | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<MessageKey | null>(null);
   const mounted = useRef(true);
@@ -143,17 +144,19 @@ function Workspace({ locale, onExpired }: { locale: Locale; onExpired: () => voi
     }
   }
   function showProjects() {
-    setView("projects"); setSelected(null); setRuns([]); setProjects([]);
+    setView("projects"); setSelected(null); setRuns([]); setProjects([]); setPreview(null);
     void perform(async () => {
       const data = await api.projects();
       if (mounted.current) setProjects(data);
     });
   }
   function openProject(id: string) {
-    setSelected(null); setRuns([]);
+    setSelected(null); setRuns([]); setPreview(null);
     void perform(async () => {
       const data = await api.history(id);
       if (mounted.current) { setSelected(id); setRuns(data); setView("build"); }
+      const result = await api.preview(id);
+      if (mounted.current) setPreview(result);
     });
   }
   async function submitPrompt(text: string, existing?: string) {
@@ -163,13 +166,23 @@ function Workspace({ locale, onExpired }: { locale: Locale; onExpired: () => voi
       if (!mounted.current) return;
       setSelected(saved.projectId);
       setRuns(prev => existing ? [...prev, saved] : [saved]);
-      setPrompt(""); setView("build");
+      setPrompt(""); setView("build"); setPreview(null);
+      const result = await api.preview(saved.projectId);
+      if (mounted.current) setPreview(result);
+    });
+  }
+  function addBooking(input: BookingInput) {
+    if (!selected) return;
+    const id = selected;
+    void perform(async () => {
+      const result = await api.book(id, input);
+      if (mounted.current) setPreview(result);
     });
   }
   function navigate(v: View) {
     if (busy) return;
     if (v === "projects") { showProjects(); return; }
-    if (v === "start") { setSelected(null); setRuns([]); setPrompt(""); }
+    if (v === "start") { setSelected(null); setRuns([]); setPrompt(""); setPreview(null); }
     setError(null); setView(v);
   }
   return <>
@@ -181,13 +194,13 @@ function Workspace({ locale, onExpired }: { locale: Locale; onExpired: () => voi
       {error && <p role="alert" className="error-notice">{tr(error)}</p>}
       {busy && <p role="status">{tr("status.loading")}</p>}
       {view === "start" && <section className="start">
-        <h1>{tr("start.title")}</h1>
+        <p className="eyebrow">{tr("studio.eyebrow")}</p><h1>{tr("start.title")}</h1><p className="hero-copy">{tr("studio.subtitle")}</p><div className="prompt-shell">
         <textarea value={prompt} maxLength={4000} onChange={e => setPrompt(e.target.value)} placeholder={tr("start.placeholder")} aria-label={tr("start.title")} />
         <div><button type="button" className="cta" disabled={busy || prompt.trim().length < 3} onClick={() => void submitPrompt(prompt)}>{tr("start.cta")}</button></div>
-        <div className="examples">
+        </div><div className="examples">
           <span>{tr("start.examples")}:</span>
-          <button type="button" onClick={() => setPrompt(locale === "ar" ? "تطبيق حجوزات مع العملاء ولوحة تحكم" : "A booking app with customers and a dashboard")}>{tr("example.booking")}</button>
-          <button type="button" onClick={() => setPrompt(locale === "ar" ? "متجر ملابس أونلاين" : "An online clothing store")}>{tr("example.store")}</button>
+          <button type="button" onClick={() => setPrompt(locale === "ar" ? "أنشئ تطبيق حجوزات للعملاء مع لوحة تحكم" : "Create a booking app with customers and a dashboard")}>{tr("example.booking")}</button>
+          <button type="button" onClick={() => setPrompt(locale === "ar" ? "أنشئ تطبيق حجوزات فاخر" : "Create a luxury booking app")}>{tr("studio.luxury_example")}</button>
         </div>
       </section>}
       {view === "projects" && <section className="projects">
@@ -207,9 +220,13 @@ function Workspace({ locale, onExpired }: { locale: Locale; onExpired: () => voi
           <div className="panel-header">{tr("tab.chat")}<button className="lang" disabled={busy || !selected} onClick={() => { if (selected) openProject(selected); }}>{tr("workspace.refresh")}</button></div>
           <div className="chat-messages">
             {runs.length === 0 && <p>{tr("status.empty")}</p>}
-            {runs.map(r => <div className="run-entry" key={r.id}><div className="message user">{r.prompt}</div><div className="message assistant">{tr(stateKey(r.state))}</div></div>)}
+            {runs.map(r => <div className="run-entry" key={r.id}><div className="message user">{r.prompt}</div></div>)}
           </div>
-          <p className="muted composer-note">{tr("workspace.saved_only")}</p>
+          <div className="studio-result" role="status">
+            {busy ? tr("studio.checking") : preview?.status === "ready" ? tr(preview.rejectedLatest ? "studio.rejected_change" : "studio.ready") : preview?.status === "unsupported" ? tr("studio.unsupported") : tr("studio.not_ready")}
+          </div>
+          <p className="muted composer-note">{tr("studio.limits")}</p>
+          {preview?.status === "ready" && <div className="theme-actions"><button type="button" className="lang" disabled={busy} onClick={() => void submitPrompt(locale === "ar" ? "خليه أفخم" : "Make it more luxurious", selected ?? undefined)}>{tr("studio.luxury")}</button><button type="button" className="lang" disabled={busy} onClick={() => void submitPrompt(locale === "ar" ? "خليه بسيط" : "Make it simple", selected ?? undefined)}>{tr("studio.simple")}</button></div>}
           <form className="composer" onSubmit={e => {
             e.preventDefault();
             if (selected) void submitPrompt(prompt, selected);
@@ -220,7 +237,7 @@ function Workspace({ locale, onExpired }: { locale: Locale; onExpired: () => voi
         </section>
         <section className={"panel panel-app " + (mobileTab === "chat" ? "mobile-hidden" : "")}>
           <div className="panel-header">{tr("build.preview.title")}</div>
-          <div className="preview-content">{tr("build.preview.demo")}</div>
+          <div className="preview-content"><BookingPreview preview={preview} locale={locale} busy={busy} onAdd={addBooking}/></div>
         </section>
       </div>}
       {view === "publish" && <section className="publish"><h1>{tr("publish.title")}</h1><div className="card"><p>{tr("publish.demo")}</p><p>{tr("publish.missing.detail")}</p></div><button className="publish-cta" disabled>{tr("nav.publish")}</button></section>}
