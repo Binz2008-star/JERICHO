@@ -73,7 +73,7 @@ function App() {
     form.reset();
     try {
       const current = signUp ? await api.signUp(name, email, password) : await api.signIn(email, password);
-      setUser(current);
+      setUser(current); setSignUp(false);
     } catch { setUser(null); setError("auth.failed"); }
     finally { operation.current = false; setBusy(false); setChecking(false); }
   }
