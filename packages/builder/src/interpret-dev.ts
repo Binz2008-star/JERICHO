@@ -46,7 +46,7 @@ function themeOf(value: string): Theme {
 }
 
 const EN_CHANGE = new RegExp(
-  "^(?:(?:please )?(?:make it|make the app|change it to|change the theme to|use|switch to|set the theme to) )?" +
+  "^(?:(?:please )?(?:make it|make the app|make the theme|change it to|change the theme to|use|switch to|set the theme to) )?" +
   "(?:more )?(?<theme>" + EN_THEME + ")(?: (?:theme|design|style|look))?$"
 );
 const AR_CHANGE = new RegExp(
