@@ -1,0 +1,53 @@
+name: browser-workspace-acceptance
+on:
+  push:
+    branches: [feature/browser-workspace-acceptance]
+permissions: { contents: read }
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - name: Install isolated browser test dependency
+        run: |
+          npm install --prefix "$RUNNER_TEMP/jericho-browser" --no-save --package-lock=false playwright@1.56.1
+          "$RUNNER_TEMP/jericho-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Real browser acceptance
+        shell: bash
+        run: |
+          set -euo pipefail
+          export NODE_ENV=development
+          unset JERICHO_TEST_PRINCIPAL
+          export BETTER_AUTH_SECRET="$(node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("hex"))')"
+          export BETTER_AUTH_URL=http://127.0.0.1:5173
+          export JERICHO_WEB_ORIGIN=http://127.0.0.1:5173
+          export JERICHO_API_PORT=8787
+          export JERICHO_AUTH_DB_PATH="$RUNNER_TEMP/jericho-auth.sqlite"
+          export JERICHO_RUN_DB_PATH="$RUNNER_TEMP/jericho-runs.sqlite"
+          export JERICHO_PLAYWRIGHT_MODULE="$RUNNER_TEMP/jericho-browser/node_modules/playwright/index.mjs"
+          export JERICHO_BROWSER_ARTIFACTS="$GITHUB_WORKSPACE/browser-evidence"
+          pnpm --filter @jericho/api start >"$RUNNER_TEMP/api.log" 2>&1 &
+          api_pid=$!
+          pnpm --filter @jericho/web dev --host 127.0.0.1 --port 5173 --strictPort >"$RUNNER_TEMP/web.log" 2>&1 &
+          web_pid=$!
+          trap 'kill "$api_pid" "$web_pid" 2>/dev/null || true' EXIT
+          for n in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8787/health >/dev/null && curl -fsS http://127.0.0.1:5173/ >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:8787/health >/dev/null
+          curl -fsS http://127.0.0.1:5173/ >/dev/null
+          node apps/web/scripts/browser-acceptance.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: jericho-browser-screenshots
+          path: browser-evidence/*.png
+          if-no-files-found: ignore
+          retention-days: 7
