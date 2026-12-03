@@ -3,7 +3,7 @@ import { createServerApp } from "./local-app.ts";
 
 const port = Number(process.env["JERICHO_API_PORT"] ?? 8787);
 const app = await createServerApp();
-serve({ fetch: app.fetch, port });
+serve({ fetch: app.fetch, port, hostname: "127.0.0.1" });
 // The sql.js writer commits synchronously; release its lock before a normal
 // process exit. A killed process deliberately leaves the lock for inspection.
 function stop(): void {
