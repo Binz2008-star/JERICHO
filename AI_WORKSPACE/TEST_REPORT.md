@@ -16,3 +16,9 @@ Experiment run: 30 lifecycles, 0 failures (see EXPERIMENT_001_RESULTS.md). Local
 `pnpm install --frozen-lockfile` PASS · clean-tree `pnpm test` PASS: 98 tests (i18n 3, shared 38, api 28, web 15, sandbox 7, builder 7) · `pnpm typecheck` PASS · `pnpm build` PASS · `pnpm --filter @jericho/api smoke` PASS · `pnpm audit --prod --audit-level=high` PASS with no known vulnerabilities.
 
 D8 tests cover Better Auth email/password signup, session retrieval, session-derived run ownership, rejection of client-supplied `user_id`, and rejection of unauthenticated run creation. Local auth uses Node 22 SQLite with an idempotent schema based on the official Better Auth SQLite/Kysely schema. Production deployment, OAuth, email delivery, rate limiting, tenant isolation, and browser sign-in UI remain NOT IMPLEMENTED.
+
+## Update 2026-12-04 — constrained interpreter repair
+- Scope: `feature/fix-deterministic-interpreter` from `a1f644b`; no changes to main, safe-builder or the unpublished eval branch.
+- Reported (not independently reproduced) frozen Eval-001 baseline: C1 25/30, C2 14/16, C3 21/21, C4 5/14 false successes. Original bundle/cases unavailable; all official after metrics remain BLOCKED. Do not substitute the new independent regression cases for the preregistered set.
+- Added 36 independent parameterized regression cases covering bilingual negation, word boundaries, known supported expressions, unknown features and conflicting edits. Existing booking lifecycle tests preserved. Full CI pending on exact branch head; no local full-suite claim.
+- Trade-off: unsupported phrasing may increase false rejections; no blanket guarantee of zero false positives. No real AI, paid calls, deployment or sandbox changes.
