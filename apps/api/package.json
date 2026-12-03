@@ -13,6 +13,8 @@
   },
   "dependencies": {
     "@hono/node-server": "^2.1.11",
+    "@jericho/builder": "workspace:*",
+    "@jericho/sandbox": "workspace:*",
     "@jericho/shared": "workspace:*",
     "better-auth": "^1.7.29",
     "hono": "^4.13.20",
