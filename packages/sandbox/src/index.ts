@@ -1,2 +1,2 @@
-export * from "./types";
-export * from "./local-process";
+export * from "./types.ts";
+export * from "./local-process.ts";
