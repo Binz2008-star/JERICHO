@@ -1,4 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createApp } from "./app";
 import { createAuth } from "./auth";
 import { createServerApp } from "./local-app";
@@ -252,6 +255,35 @@ describe("api", () => {
     const guest = await app.request("/runs/" + first.id + "/events");
     expect(guest.status).toBe(401);
   }, 15000);
+
+  it("reopens a server-owned project after normal shutdown", async () => {
+    const root = await mkdtemp(join(tmpdir(), "jericho-server-project-"));
+    const env = {
+      NODE_ENV: "test",
+      JERICHO_TEST_PRINCIPAL: "local-test",
+      BETTER_AUTH_SECRET: "jericho-test-secret-01234567890123456789",
+      JERICHO_AUTH_DB_PATH: ":memory:",
+      JERICHO_RUN_DB_PATH: join(root, "runs.sqlite"),
+    };
+    try {
+      const first = await createServerApp(env);
+      let projectId: string;
+      try {
+        const res = await first.request("/runs", {
+          method: "POST", headers: { "content-type": "application/json" },
+          body: JSON.stringify({ prompt: "booking", locale: "en" }),
+        });
+        expect(res.status).toBe(201);
+        projectId = (await res.json() as { run: { projectId: string } }).run.projectId;
+      } finally { first.closeStore(); }
+      const second = await createServerApp(env);
+      try {
+        const res = await second.request("/projects/" + projectId + "/runs");
+        expect(res.status).toBe(200);
+        expect(await res.json()).toMatchObject({ ok: true, runs: [{ projectId, prompt: "booking" }] });
+      } finally { second.closeStore(); }
+    } finally { await rm(root, { recursive: true, force: true }); }
+  });
 
   it("rejects an unauthenticated request even when auth is configured", async () => {
     const { app } = await authenticatedApp();
