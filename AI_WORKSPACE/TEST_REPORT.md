@@ -11,3 +11,8 @@ Experiment run: 30 lifecycles, 0 failures (see EXPERIMENT_001_RESULTS.md). Local
 - Remote import `72b4d2b`, CI #17 ([run 46967290502](https://github.com/Binz2008-star/JERICHO/actions/runs/46967290502)): install, typecheck, test and build PASS; API smoke FAIL with `ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX` at `RunStoreError`; production audit SKIPPED.
 - Repair on `feature/api-native-ts-smoke-fix`: explicit class fields in both RunStore constructors, explicit `.ts` extensions in runtime imports, and `erasableSyntaxOnly` in API/shared TypeScript configs (locked TS 5.9.3). No dependency, authentication, persistence or workflow changes.
 - Acceptance: full unchanged CI including actual Node 22 built API smoke and production audit must pass on repair commit. Results pending remote CI; no claim of local rerun. Integration/merge remains NO-GO pending evidence. Rollback: revert this repair commit on the integration branch if needed.
+
+## Update 2026-12-03 — D8 authentication
+`pnpm install --frozen-lockfile` PASS · clean-tree `pnpm test` PASS: 98 tests (i18n 3, shared 38, api 28, web 15, sandbox 7, builder 7) · `pnpm typecheck` PASS · `pnpm build` PASS · `pnpm --filter @jericho/api smoke` PASS · `pnpm audit --prod --audit-level=high` PASS with no known vulnerabilities.
+
+D8 tests cover Better Auth email/password signup, session retrieval, session-derived run ownership, rejection of client-supplied `user_id`, and rejection of unauthenticated run creation. Local auth uses Node 22 SQLite with an idempotent schema based on the official Better Auth SQLite/Kysely schema. Production deployment, OAuth, email delivery, rate limiting, tenant isolation, and browser sign-in UI remain NOT IMPLEMENTED.

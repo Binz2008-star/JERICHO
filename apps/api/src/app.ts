@@ -1,11 +1,14 @@
 import { Hono } from "hono";
+import type { Context } from "hono";
 import { streamSSE } from "hono/streaming";
 import { CreateProjectInputSchema, eventsAfter, isTerminal, type RunEvent } from "@jericho/shared";
+import type { Auth } from "./auth.ts";
 import { RunStore, RunStoreError, type Principal, type StoredEvent } from "./run-store.ts";
 
 export interface AppOptions {
   /** Server-injected identity. Required for /runs. Never read from the body. */
   readonly principal?: Principal;
+  readonly auth?: Auth;
   readonly store?: RunStore;
   readonly pollForMs?: number;
 }
@@ -34,10 +37,20 @@ function toWire(e: StoredEvent): RunEvent {
     ...(e.previewUrl ? { previewUrl: e.previewUrl } : {}),
   };
 }
+
+async function getPrincipal(c: Context, options: AppOptions): Promise<Principal | null> {
+  if (options.principal) return options.principal;
+  if (!options.auth) return null;
+  const session = await options.auth.api.getSession({ headers: c.req.raw.headers });
+  return session ? { userId: session.user.id } : null;
+}
+
 export function createApp(options: AppOptions = {}): Hono {
   const app = new Hono();
   app.get("/health", (c) => c.json({ ok: true, service: "jericho-api" }));
-  // Foundation stub: validation only. No persistence/auth yet (Milestone 2).
+  if (options.auth) app.all("/api/auth/*", (c) => options.auth!.handler(c.req.raw));
+
+  // Foundation stub: validation only.
   app.post("/projects/validate", async (c) => {
     const body: unknown = await c.req.json().catch(() => null);
     const parsed = CreateProjectInputSchema.safeParse(body);
@@ -46,7 +59,8 @@ export function createApp(options: AppOptions = {}): Hono {
   });
 
   app.post("/runs", async (c) => {
-    if (!options.principal || !options.store) return c.json({ ok: false, error: "auth_unconfigured" }, 401);
+    const principal = await getPrincipal(c, options);
+    if (!principal || !options.store) return c.json({ ok: false, error: principal ? "auth_unconfigured" : "unauthenticated" }, 401);
     const body: unknown = await c.req.json().catch(() => null);
     if (!body || typeof body !== "object") return c.json({ ok: false, error: "invalid_input" }, 400);
     const rec = body as Record<string, unknown>;
@@ -55,7 +69,7 @@ export function createApp(options: AppOptions = {}): Hono {
       return c.json({ ok: false, error: "invalid_input" }, 400);
     }
     const run = options.store.create({
-      principal: options.principal,
+      principal,
       projectId: rec.projectId,
       prompt: rec.prompt,
       locale: rec.locale,
@@ -64,10 +78,11 @@ export function createApp(options: AppOptions = {}): Hono {
     return c.json({ ok: true, run }, 201);
   });
 
-  app.get("/runs/:id", (c) => {
-    if (!options.principal || !options.store) return c.json({ ok: false, error: "auth_unconfigured" }, 401);
+  app.get("/runs/:id", async (c) => {
+    const principal = await getPrincipal(c, options);
+    if (!principal || !options.store) return c.json({ ok: false, error: principal ? "auth_unconfigured" : "unauthenticated" }, 401);
     try {
-      return c.json({ ok: true, run: options.store.get(options.principal, c.req.param("id")) });
+      return c.json({ ok: true, run: options.store.get(principal, c.req.param("id")) });
     } catch (e) {
       const hid = hidden(e);
       if (hid) return hid;
@@ -87,10 +102,10 @@ export function createApp(options: AppOptions = {}): Hono {
     });
   });
 
-  app.get("/runs/:id/events", (c) => {
-    if (!options.principal || !options.store) return c.json({ ok: false, error: "auth_unconfigured" }, 401);
+  app.get("/runs/:id/events", async (c) => {
+    const principal = await getPrincipal(c, options);
+    if (!principal || !options.store) return c.json({ ok: false, error: principal ? "auth_unconfigured" : "unauthenticated" }, 401);
     const store = options.store;
-    const principal = options.principal;
     const runId = c.req.param("id");
     const raw = c.req.header("last-event-id");
     const last = raw == null ? null : Number(raw);

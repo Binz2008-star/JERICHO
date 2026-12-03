@@ -6,7 +6,14 @@ import { dirname, resolve } from "node:path";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const port = String(41000 + Math.floor(Math.random() * 10000));
 const child = spawn(process.execPath, ["--experimental-strip-types", resolve(root, "dist/server.ts")], {
-  cwd: root, env: { ...process.env, JERICHO_API_PORT: port }, stdio: ["ignore", "pipe", "pipe"]
+  cwd: root,
+  env: {
+    ...process.env,
+    JERICHO_API_PORT: port,
+    BETTER_AUTH_SECRET: process.env.BETTER_AUTH_SECRET ?? "s".repeat(32),
+    JERICHO_AUTH_DB_PATH: ":memory:",
+  },
+  stdio: ["ignore", "pipe", "pipe"]
 });
 let logs = "";
 child.stdout.on("data", data => { logs += data.toString(); });

@@ -5,3 +5,5 @@
 - Experiment 001 (owner-approved): built sandbox adapter, constrained builder, cost accounting; 30 local lifecycles 0 failures. Live AI/E2B/Neon still BLOCKED. See EXPERIMENT_001.md.
 - Frontend foundation (Grok): bilingual Start / Build / Publish shells with honest demo placeholders. Branch feature/grok-frontend-ux. Real generation and sandbox preview remain BLOCKED.
 - Review fixes (post NO-GO): desktop shows both panels (mobile-only hide via CSS); Publish button stays disabled with reason; system chat messages store keys and re-render on language switch; messages unit tests added.
+
+- D8 Authentication: implemented and locally verified on `feature/grok-run-store`. Better Auth email/password sessions are mounted in Hono, run routes derive ownership from the session, and 28 API tests plus Node 22 smoke pass. Production deployment remains blocked pending production database/tenant isolation, rate limiting, email verification/OAuth decisions, and the web sign-in UI.

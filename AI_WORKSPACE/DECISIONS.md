@@ -6,7 +6,7 @@
 - D5 Hono for API (small, typed, testable via `app.request`) — Implemented.
 - D6 Structured i18n resources (ar/en parity test), RTL via `dir` — Implemented; no browser E2E yet.
 - D7 bolt.diy reuse: NO-GO (see LICENSE_AUDIT.md) — Verified (inspection).
-- D8 Auth: use proven library (Better Auth / Lucia-class), not hand-rolled — Proposed, unchosen.
+- D8 Auth: use proven library (Better Auth / Lucia-class), not hand-rolled — Implemented with Better Auth 1.7.x, email/password, HTTP-only signed sessions, and Hono integration. Production DB, tenant isolation, rate limiting, OAuth/email verification, and web UI remain follow-up gates.
 - D9 Sandbox: E2B — Proposed; BLOCKED (no key/authorization; pricing/limits unverified).
 - D10 Neon isolation strategy (project-per-tenant vs branch vs schema) — Proposed; BLOCKED on authorization; decide with cost data.
 - D11 AI provider: Vercel AI SDK + one real provider + labelled deterministic dev adapter — Proposed.
@@ -15,5 +15,5 @@
 - D14 LocalProcessSandbox is DEV ONLY, `isolated=false`; production requires isolated provider — Implemented; E2B BLOCKED.
 - D15 Cost accounting in integer micro-USD, prices injected (never hardcoded) — Verified (unit tests).
 - D16 Evals/economics spike (EXPERIMENT_001) before further UI work — Approved by owner 2026-11-23; local part Verified, live part BLOCKED.
-- D17 Local run store: sql.js (SQLite WASM). node:sqlite absent on Node 20.20.2; better-sqlite3 native build fails in this environment (fchown). No ORM. Auth library still unchosen (D8); store takes a server principal, never a client user_id.
+- D17 Local run store: sql.js (SQLite WASM). node:sqlite absent on Node 20.20.2; better-sqlite3 native build fails in this environment (fchown). No ORM. Better Auth uses a separate Node 22 SQLite database locally; the run store takes a server principal, never a client user_id.
 - D18 Neon: explored 2026-11-23. Control plane would be one project with shared schema when authorized. Generated-app isolation stays D10 (project-per-tenant is Neon’s recommended strong option; branch-per-tenant is the wrong tool). BLOCKED: no key, no cap, no owner choice. Driver not added.

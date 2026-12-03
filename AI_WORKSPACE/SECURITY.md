@@ -1,8 +1,20 @@
 # Security
-Implemented+tested: path-traversal guard (`isSafeProjectPath`), strict input schemas, no client-supplied tenant IDs.
-Not implemented: auth, authz, tenant isolation, rate limiting, secret redaction, audit log, sandbox, preview access control.
+Implemented+tested: path-traversal guard (`isSafeProjectPath`), strict input schemas, no client-supplied tenant IDs, and D8 session authentication on the API run lifecycle.
+Not implemented: tenant isolation, rate limiting, secret redaction, audit log, sandbox, preview access control, and production database controls.
 Rules: no secrets in repo/CI logs; `.env.example` placeholders only; generated apps never touch the control DB.
 
 ## Added 2026-11-23 (local only)
 Tested: generated-app HTML escaping (XSS), request-size limit (413), input validation (400), CSP + nosniff headers, atomic writes, corrupt-data refusal, sandbox path-traversal rejection, env scrubbing (host env not visible to child), start timeout + cleanup, max-lifetime kill.
 Known gaps: LocalProcessSandbox shares host network/filesystem (SSRF/egress NOT mitigated); no per-sandbox CPU/memory limits; preview has no auth; abuse/phishing policy and content filtering absent; no package allowlist (templates are zero-dependency).
+
+
+## D8 Authentication (implemented on feature/grok-run-store)
+
+- Better Auth 1.7.x provides email/password sign-up, sign-in, sign-out, and session management.
+- Hono mounts the Better Auth handler at `/api/auth/*`.
+- Sessions use Better Auth HTTP-only signed cookies. `BETTER_AUTH_SECRET` is required and must be at least 32 characters; no default secret is accepted.
+- `POST /runs`, `GET /runs/:id`, and `GET /runs/:id/events` derive the principal from the server session. Client-supplied `user_id` and `userId` remain rejected.
+- Local development uses Node 22 `node:sqlite` for a separate Better Auth SQLite database. The schema is idempotently initialized from the official Better Auth Kysely/SQLite schema.
+- `JERICHO_TEST_PRINCIPAL` is retained only as an explicit local test hook and is not production authentication.
+
+Still not implemented: OAuth, email verification delivery, rate limiting, CSRF/origin review for a deployed topology, tenant isolation, audit log, production database migration, and web sign-in UI. Do not expose the API to real users until those deployment-specific controls are reviewed.

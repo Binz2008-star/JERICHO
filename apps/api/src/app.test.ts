@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createApp } from "./app";
+import { createAuth } from "./auth";
 import { createServerApp } from "./local-app";
 import { RunStore } from "./run-store";
 
@@ -9,6 +10,16 @@ const post = (body: unknown) =>
 async function localApp() {
   const store = await RunStore.open();
   return createApp({ principal: { userId: "alice" }, store, pollForMs: 80 });
+}
+
+async function authenticatedApp() {
+  const auth = createAuth({
+    BETTER_AUTH_SECRET: "jericho-test-secret-01234567890123456789",
+    JERICHO_AUTH_DB_PATH: ":memory:",
+    NODE_ENV: "test",
+  });
+  const store = await RunStore.open();
+  return { auth, app: createApp({ auth, store }) };
 }
 
 describe("api", () => {
@@ -106,11 +117,55 @@ describe("api", () => {
   });
 
   it("refuses runs unless a test principal is configured", async () => {
-    const closed = await createServerApp({});
+    const closed = await createServerApp({ BETTER_AUTH_SECRET: "jericho-test-secret-01234567890123456789", JERICHO_AUTH_DB_PATH: ":memory:" });
     const denied = await closed.request("/runs", { method: "POST", body: JSON.stringify({ projectId: "p", prompt: "a", locale: "en" }), headers: { "content-type": "application/json" } });
     expect(denied.status).toBe(401);
-    const open = await createServerApp({ JERICHO_TEST_PRINCIPAL: "local-test" });
+    const open = await createServerApp({ BETTER_AUTH_SECRET: "jericho-test-secret-01234567890123456789", JERICHO_TEST_PRINCIPAL: "local-test", JERICHO_AUTH_DB_PATH: ":memory:" });
     const created = await open.request("/runs", { method: "POST", body: JSON.stringify({ projectId: "p", prompt: "a", locale: "en", user_id: "bob" }), headers: { "content-type": "application/json" } });
     expect(created.status).toBe(400);
+  });
+
+  it("creates a Better Auth session and uses it as the run owner", async () => {
+    const { app } = await authenticatedApp();
+    const email = `d8-${Date.now()}@example.com`;
+    const signup = await app.request("/api/auth/sign-up/email", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: "D8 User", email, password: "StrongPassword123!" }),
+    });
+    expect(signup.status).toBe(200);
+    const cookie = signup.headers.get("set-cookie")?.split(";", 1)[0];
+    expect(cookie).toBeTruthy();
+
+    const session = await app.request("/api/auth/get-session", { headers: { cookie: cookie! } });
+    expect(session.status).toBe(200);
+    const sessionBody = await session.json() as { user: { id: string } };
+
+    const run = await app.request("/runs", {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: cookie! },
+      body: JSON.stringify({ projectId: "p", prompt: "a", locale: "en", user_id: "attacker" }),
+    });
+    expect(run.status).toBe(400);
+
+    const validRun = await app.request("/runs", {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie: cookie! },
+      body: JSON.stringify({ projectId: "p", prompt: "a", locale: "en" }),
+    });
+    expect(validRun.status).toBe(201);
+    const body = await validRun.json() as { run: { userId: string } };
+    expect(body.run.userId).toBe(sessionBody.user.id);
+  });
+
+  it("rejects an unauthenticated request even when auth is configured", async () => {
+    const { app } = await authenticatedApp();
+    const response = await app.request("/runs", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ projectId: "p", prompt: "a", locale: "en" }),
+    });
+    expect(response.status).toBe(401);
+    expect(await response.json()).toEqual({ ok: false, error: "unauthenticated" });
   });
 });
