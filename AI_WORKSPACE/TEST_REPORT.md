@@ -19,3 +19,4 @@ D8 tests cover Better Auth email/password signup, session retrieval, session-der
 
 ## 2026-12-04 — owned projects and local persistence
 Baseline `8926cc9` (safe-builder CI #30 PASS). New dedicated branch adds server-owned project creation, owner-scoped reads/history, idempotency conflict checks, local persistence and a strict UUID/three-character prompt contract. Existing legacy labels are no longer accepted for new runs. Regression tests cover two real sessions, foreign project IDs, prompt history and SQLite reopen. Full CI pending; no local test execution claimed. No production rollout, multi-writer or browser verification. Eval-001 remains blocked independently.
+Additional server-level regression: close the local app store, reopen the same file and retrieve the saved prompt under the same principal. Normal SIGTERM/SIGINT closes the writer. Pending exact-head CI.
