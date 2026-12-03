@@ -25,3 +25,11 @@ Still not implemented: OAuth, email verification delivery, rate limiting, CSRF/o
 - Reject startup when this override is set outside explicit `NODE_ENV=test` or `NODE_ENV=development`, including production, staging and unspecified mode. Check before creating auth or run store. Existing normal session flow is unchanged.
 - Regression tests cover denied modes and allowed development/test behavior. CI verification pending; no production deployment or full tenant-isolation claim. Never expose a development instance with an injected principal to untrusted networks.
 - Rollback: revert this change on the feature branch only; restoring the previous override is not safe for production.
+
+## 2026-12-04 — run access boundary and strict inputs
+
+- Prior auth override hardening: GitHub CI #26 PASS on `9e86c6c` (https://github.com/Binz2008-star/JERICHO/actions/runs/47197523290).
+- Run creation now uses a strict shared schema: bounded nonempty project label, prompt and optional idempotency key; rejects unknown identity/workspace/tenant fields. The local project label is not an authorized project resource or a globally unique ID.
+- SSE verifies run ownership before parsing cursors; foreign and missing runs return the same 404. Only positive safe integer event IDs are accepted.
+- Regression coverage: two real Better Auth sessions, separate run IDs for the same project label/key, repeat idempotency within one user, forbidden cross-user reads/SSE, invalid cursor and guest access. New CI pending; not independently run locally.
+- Full project/workspace membership, persistent production tenancy, preview isolation and execution isolation remain unimplemented. Rollback by reverting this scoped change on the feature branch only.
