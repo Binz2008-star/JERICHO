@@ -120,9 +120,34 @@ describe("api", () => {
     const closed = await createServerApp({ BETTER_AUTH_SECRET: "jericho-test-secret-01234567890123456789", JERICHO_AUTH_DB_PATH: ":memory:" });
     const denied = await closed.request("/runs", { method: "POST", body: JSON.stringify({ projectId: "p", prompt: "a", locale: "en" }), headers: { "content-type": "application/json" } });
     expect(denied.status).toBe(401);
-    const open = await createServerApp({ BETTER_AUTH_SECRET: "jericho-test-secret-01234567890123456789", JERICHO_TEST_PRINCIPAL: "local-test", JERICHO_AUTH_DB_PATH: ":memory:" });
+    const open = await createServerApp({ BETTER_AUTH_SECRET: "jericho-test-secret-01234567890123456789", JERICHO_TEST_PRINCIPAL: "local-test", JERICHO_AUTH_DB_PATH: ":memory:", NODE_ENV: "test" });
     const created = await open.request("/runs", { method: "POST", body: JSON.stringify({ projectId: "p", prompt: "a", locale: "en", user_id: "bob" }), headers: { "content-type": "application/json" } });
     expect(created.status).toBe(400);
+  });
+
+  it.each(["production", "staging", undefined])("rejects test principal outside explicit test/development mode (%s)", async (mode) => {
+    await expect(createServerApp({
+      BETTER_AUTH_SECRET: "jericho-test-secret-01234567890123456789",
+      JERICHO_TEST_PRINCIPAL: "local-test",
+      JERICHO_AUTH_DB_PATH: ":memory:",
+      ...(mode === undefined ? {} : { NODE_ENV: mode }),
+    })).rejects.toThrow("JERICHO_TEST_PRINCIPAL is allowed only in explicit test or development environments");
+  });
+
+  it("permits an explicit development test principal", async () => {
+    const app = await createServerApp({
+      BETTER_AUTH_SECRET: "jericho-test-secret-01234567890123456789",
+      JERICHO_TEST_PRINCIPAL: "local-test",
+      JERICHO_AUTH_DB_PATH: ":memory:",
+      NODE_ENV: "development",
+    });
+    const response = await app.request("/runs", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ projectId: "p", prompt: "a", locale: "en" }),
+    });
+    expect(response.status).toBe(201);
+    expect((await response.json() as { run: { userId: string } }).run.userId).toBe("local-test");
   });
 
   it("creates a Better Auth session and uses it as the run owner", async () => {
