@@ -18,5 +18,6 @@ export async function createServerApp(env: NodeJS.ProcessEnv = process.env) {
   const path = env["JERICHO_RUN_DB_PATH"] ?? "./data/runs.sqlite";
   if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
   const store = path === ":memory:" ? await RunStore.open() : await RunStore.openFile(path);
-  return createApp({ auth, ...(id ? { principal: { userId: id } } : {}), store });
+  const app = createApp({ auth, ...(id ? { principal: { userId: id } } : {}), store });
+  return Object.assign(app, { closeStore: () => store.close() });
 }
