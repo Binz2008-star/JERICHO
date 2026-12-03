@@ -53,19 +53,19 @@ describe("api", () => {
   });
 
   it("rejects /runs without a server principal", async () => {
-    const r = await createApp().request("/runs", { method: "POST", body: JSON.stringify({ projectId: "p", prompt: "a", locale: "en" }), headers: { "content-type": "application/json" } });
+    const r = await createApp().request("/runs", { method: "POST", body: JSON.stringify({ prompt: "abc", locale: "en" }), headers: { "content-type": "application/json" } });
     expect(r.status).toBe(401);
   });
 
   it("rejects a client-supplied user_id", async () => {
     const app = await localApp();
-    const r = await app.request("/runs", { method: "POST", body: JSON.stringify({ projectId: "p", prompt: "a", locale: "en", user_id: "bob" }), headers: { "content-type": "application/json" } });
+    const r = await app.request("/runs", { method: "POST", body: JSON.stringify({ prompt: "abc", locale: "en", user_id: "bob" }), headers: { "content-type": "application/json" } });
     expect(r.status).toBe(400);
   });
 
   it("creates a run under the injected principal and replays events", async () => {
     const app = await localApp();
-    const created = await app.request("/runs", { method: "POST", body: JSON.stringify({ projectId: "p", prompt: "booking", locale: "ar" }), headers: { "content-type": "application/json" } });
+    const created = await app.request("/runs", { method: "POST", body: JSON.stringify({ prompt: "booking", locale: "ar" }), headers: { "content-type": "application/json" } });
     expect(created.status).toBe(201);
     const body = await created.json() as { run: { id: string; userId: string } };
     expect(body.run.userId).toBe("alice");
@@ -78,7 +78,7 @@ describe("api", () => {
     const store = await RunStore.open();
     const alice = createApp({ principal: { userId: "alice" }, store });
     const bob = createApp({ principal: { userId: "bob" }, store });
-    const created = await alice.request("/runs", { method: "POST", body: JSON.stringify({ projectId: "p", prompt: "a", locale: "en" }), headers: { "content-type": "application/json" } });
+    const created = await alice.request("/runs", { method: "POST", body: JSON.stringify({ prompt: "abc", locale: "en" }), headers: { "content-type": "application/json" } });
     const id = ((await created.json()) as { run: { id: string } }).run.id;
     const hidden = await bob.request(`/runs/${id}/events`);
     expect(hidden.status).toBe(404);
@@ -88,7 +88,7 @@ describe("api", () => {
   it("replays after Last-Event-ID and streams a later terminal event", async () => {
     const store = await RunStore.open();
     const app = createApp({ principal: { userId: "alice" }, store });
-    const created = await app.request("/runs", { method: "POST", body: JSON.stringify({ projectId: "p", prompt: "a", locale: "en" }), headers: { "content-type": "application/json" } });
+    const created = await app.request("/runs", { method: "POST", body: JSON.stringify({ prompt: "abc", locale: "en" }), headers: { "content-type": "application/json" } });
     const id = ((await created.json()) as { run: { id: string } }).run.id;
     const pending = app.request(`/runs/${id}/events`, { headers: { "last-event-id": "1" } });
     await new Promise((r) => setTimeout(r, 40));
@@ -109,7 +109,7 @@ describe("api", () => {
   it("returns 409 on an unknown Last-Event-ID for a real run", async () => {
     const store = await RunStore.open();
     const app = createApp({ principal: { userId: "alice" }, store });
-    const created = await app.request("/runs", { method: "POST", body: JSON.stringify({ projectId: "p", prompt: "a", locale: "en" }), headers: { "content-type": "application/json" } });
+    const created = await app.request("/runs", { method: "POST", body: JSON.stringify({ prompt: "abc", locale: "en" }), headers: { "content-type": "application/json" } });
     const id = ((await created.json()) as { run: { id: string } }).run.id;
     const gap = await app.request(`/runs/${id}/events`, { headers: { "last-event-id": "99" } });
     expect(gap.status).toBe(409);
@@ -117,11 +117,11 @@ describe("api", () => {
   });
 
   it("refuses runs unless a test principal is configured", async () => {
-    const closed = await createServerApp({ BETTER_AUTH_SECRET: "jericho-test-secret-01234567890123456789", JERICHO_AUTH_DB_PATH: ":memory:" });
-    const denied = await closed.request("/runs", { method: "POST", body: JSON.stringify({ projectId: "p", prompt: "a", locale: "en" }), headers: { "content-type": "application/json" } });
+    const closed = await createServerApp({ BETTER_AUTH_SECRET: "jericho-test-secret-01234567890123456789", JERICHO_AUTH_DB_PATH: ":memory:", JERICHO_RUN_DB_PATH: ":memory:" });
+    const denied = await closed.request("/runs", { method: "POST", body: JSON.stringify({ prompt: "abc", locale: "en" }), headers: { "content-type": "application/json" } });
     expect(denied.status).toBe(401);
-    const open = await createServerApp({ BETTER_AUTH_SECRET: "jericho-test-secret-01234567890123456789", JERICHO_TEST_PRINCIPAL: "local-test", JERICHO_AUTH_DB_PATH: ":memory:", NODE_ENV: "test" });
-    const created = await open.request("/runs", { method: "POST", body: JSON.stringify({ projectId: "p", prompt: "a", locale: "en", user_id: "bob" }), headers: { "content-type": "application/json" } });
+    const open = await createServerApp({ BETTER_AUTH_SECRET: "jericho-test-secret-01234567890123456789", JERICHO_TEST_PRINCIPAL: "local-test", JERICHO_AUTH_DB_PATH: ":memory:", JERICHO_RUN_DB_PATH: ":memory:", NODE_ENV: "test" });
+    const created = await open.request("/runs", { method: "POST", body: JSON.stringify({ prompt: "abc", locale: "en", user_id: "bob" }), headers: { "content-type": "application/json" } });
     expect(created.status).toBe(400);
   });
 
@@ -129,7 +129,7 @@ describe("api", () => {
     await expect(createServerApp({
       BETTER_AUTH_SECRET: "jericho-test-secret-01234567890123456789",
       JERICHO_TEST_PRINCIPAL: "local-test",
-      JERICHO_AUTH_DB_PATH: ":memory:",
+      JERICHO_AUTH_DB_PATH: ":memory:", JERICHO_RUN_DB_PATH: ":memory:",
       ...(mode === undefined ? {} : { NODE_ENV: mode }),
     })).rejects.toThrow("JERICHO_TEST_PRINCIPAL is allowed only in explicit test or development environments");
   });
@@ -138,13 +138,13 @@ describe("api", () => {
     const app = await createServerApp({
       BETTER_AUTH_SECRET: "jericho-test-secret-01234567890123456789",
       JERICHO_TEST_PRINCIPAL: "local-test",
-      JERICHO_AUTH_DB_PATH: ":memory:",
+      JERICHO_AUTH_DB_PATH: ":memory:", JERICHO_RUN_DB_PATH: ":memory:",
       NODE_ENV: "development",
     });
     const response = await app.request("/runs", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ projectId: "p", prompt: "a", locale: "en" }),
+      body: JSON.stringify({ prompt: "abc", locale: "en" }),
     });
     expect(response.status).toBe(201);
     expect((await response.json() as { run: { userId: string } }).run.userId).toBe("local-test");
@@ -169,14 +169,14 @@ describe("api", () => {
     const run = await app.request("/runs", {
       method: "POST",
       headers: { "content-type": "application/json", cookie: cookie! },
-      body: JSON.stringify({ projectId: "p", prompt: "a", locale: "en", user_id: "attacker" }),
+      body: JSON.stringify({ prompt: "abc", locale: "en", user_id: "attacker" }),
     });
     expect(run.status).toBe(400);
 
     const validRun = await app.request("/runs", {
       method: "POST",
       headers: { "content-type": "application/json", cookie: cookie! },
-      body: JSON.stringify({ projectId: "p", prompt: "a", locale: "en" }),
+      body: JSON.stringify({ prompt: "abc", locale: "en" }),
     });
     expect(validRun.status).toBe(201);
     const body = await validRun.json() as { run: { userId: string } };
@@ -186,13 +186,13 @@ describe("api", () => {
   it.each([
     { workspace_id: "foreign" }, { tenantId: "foreign" }, { userId: "foreign" },
     { projectId: "" }, { projectId: "x".repeat(129) },
-    { prompt: " " }, { prompt: "x".repeat(4001) },
+    { prompt: " " }, { prompt: "a" }, { projectId: "local" }, { prompt: "x".repeat(4001) },
     { idempotencyKey: "" }, { idempotencyKey: 123 }, { idempotencyKey: "x".repeat(129) },
   ])("rejects invalid run fields %j", async (extra) => {
     const app = await localApp();
     const response = await app.request("/runs", {
       method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ projectId: "p", prompt: "booking", locale: "en", ...extra }),
+      body: JSON.stringify({ prompt: "booking", locale: "en", ...extra }),
     });
     expect(response.status).toBe(400);
   });
@@ -217,16 +217,29 @@ describe("api", () => {
     const create = async (cookie: string) => {
       const response = await app.request("/runs", {
         method: "POST", headers: { "content-type": "application/json", cookie },
-        body: JSON.stringify({ projectId: "local", prompt: "booking", locale: "en", idempotencyKey: "same-key" }),
+        body: JSON.stringify({ prompt: "booking", locale: "en", idempotencyKey: "same-key" }),
       });
       expect(response.status).toBe(201);
-      return (await response.json() as { run: { id: string; userId: string } }).run;
+      return (await response.json() as { run: { id: string; userId: string; projectId: string } }).run;
     };
     const first = await create(alice.cookie);
     const second = await create(bob.cookie);
     expect(first.userId).toBe(alice.userId);
     expect(second.userId).toBe(bob.userId);
     expect(first.id).not.toBe(second.id);
+    expect(first.projectId).not.toBe(second.projectId);
+    const projects = await app.request("/projects", { headers: { cookie: alice.cookie } });
+    expect((await projects.json() as { projects: { id: string }[] }).projects.map(p => p.id)).toEqual([first.projectId]);
+    for (const path of ["/projects/" + first.projectId, "/projects/" + first.projectId + "/runs", "/projects/" + crypto.randomUUID()]) {
+      const denied = await app.request(path, { headers: { cookie: bob.cookie } });
+      expect(denied.status).toBe(404);
+      expect(await denied.json()).toEqual({ ok: false, error: "not_found" });
+    }
+    const foreignCreate = await app.request("/runs", { method: "POST", headers: { cookie: bob.cookie, "content-type": "application/json" }, body: JSON.stringify({ projectId: first.projectId, prompt: "foreign", locale: "en" }) });
+    expect(foreignCreate.status).toBe(404);
+    const history = await app.request("/projects/" + first.projectId + "/runs", { headers: { cookie: alice.cookie } });
+    expect(await history.json()).toMatchObject({ ok: true, runs: [{ id: first.id, prompt: "booking" }] });
+    expect((await app.request("/projects")).status).toBe(401);
     expect((await create(alice.cookie)).id).toBe(first.id);
     expect((await app.request("/runs/" + first.id, { headers: { cookie: alice.cookie } })).status).toBe(200);
     for (const path of ["/runs/" + first.id, "/runs/" + first.id + "/events", "/runs/missing/events"]) {
@@ -245,7 +258,7 @@ describe("api", () => {
     const response = await app.request("/runs", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ projectId: "p", prompt: "a", locale: "en" }),
+      body: JSON.stringify({ prompt: "abc", locale: "en" }),
     });
     expect(response.status).toBe(401);
     expect(await response.json()).toEqual({ ok: false, error: "unauthenticated" });
