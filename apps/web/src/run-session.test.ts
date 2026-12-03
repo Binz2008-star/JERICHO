@@ -19,6 +19,7 @@ describe("startRun", () => {
     });
     expect(sent).not.toContain("user_id");
     expect(sent).not.toContain("userId");
+    expect(JSON.parse(sent)).not.toHaveProperty("projectId");
   });
 
   it("maps 401 to a sign-in message and does not claim success", async () => {
