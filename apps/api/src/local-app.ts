@@ -1,3 +1,5 @@
+import { mkdirSync } from "node:fs";
+import { dirname } from "node:path";
 import { createAuth } from "./auth.ts";
 import { createApp } from "./app.ts";
 import { RunStore } from "./run-store.ts";
@@ -11,7 +13,10 @@ export async function createServerApp(env: NodeJS.ProcessEnv = process.env) {
   if (id && mode !== "test" && mode !== "development") {
     throw new Error("JERICHO_TEST_PRINCIPAL is allowed only in explicit test or development environments");
   }
+  if (mode === "production") throw new Error("Local project store is not production-ready");
   const auth = createAuth(env);
-  const store = await RunStore.open();
+  const path = env["JERICHO_RUN_DB_PATH"] ?? "./data/runs.sqlite";
+  if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+  const store = path === ":memory:" ? await RunStore.open() : await RunStore.openFile(path);
   return createApp({ auth, ...(id ? { principal: { userId: id } } : {}), store });
 }
