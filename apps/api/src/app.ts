@@ -1,4 +1,6 @@
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
+import { DevPreview, PreviewError, parseBooking } from "./dev-preview.ts";
 import type { Context } from "hono";
 import { streamSSE } from "hono/streaming";
 import { CreateProjectInputSchema, CreateRunInputSchema, eventsAfter, isTerminal, type RunEvent } from "@jericho/shared";
@@ -11,6 +13,7 @@ export interface AppOptions {
   readonly auth?: Auth;
   readonly store?: RunStore;
   readonly pollForMs?: number;
+  readonly preview?: DevPreview;
 }
 
 /** In-memory demo log for SSE retry verification. Not a real run store. */
@@ -101,6 +104,28 @@ export function createApp(options: AppOptions = {}): Hono {
     try { return c.json({ ok: true, runs: options.store.listProjectRuns(principal, c.req.param("id")) }); }
     catch (e) { const hid = hidden(e); if (hid) return hid; throw e; }
   });
+
+  // Explicit DEV preview: authenticate and authorize before any child is started.
+  async function preview(c: Context, mutate: boolean): Promise<Response> {
+    c.header("Cache-Control", "no-store");
+    const principal = await getPrincipal(c, options);
+    if (!principal || !options.store) return c.json({ ok: false, error: "unauthenticated" }, 401);
+    const id = c.req.param("id");
+    if (!id) return c.json({ ok: false, error: "not_found" }, 404);
+    try {
+      const runs = options.store.listProjectRuns(principal, id);
+      if (!options.preview) return c.json({ ok: false, error: "preview_disabled" }, 503);
+      const booking = mutate ? parseBooking(await c.req.json().catch(() => null)) : undefined;
+      return c.json({ ok: true, preview: await options.preview.run(id, runs, booking) });
+    } catch (e) {
+      const hid = hidden(e);
+      if (hid) return hid;
+      if (e instanceof PreviewError) return c.json({ ok: false, error: "preview_unavailable" }, e.status);
+      throw e;
+    }
+  }
+  app.get("/projects/:id/preview", c => preview(c, false));
+  app.post("/projects/:id/preview/bookings", bodyLimit({ maxSize: 2048 }), c => preview(c, true));
 
   app.get("/runs/:id", async (c) => {
     const principal = await getPrincipal(c, options);
