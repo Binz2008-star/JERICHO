@@ -94,3 +94,53 @@ describe("render -> run -> persist -> change -> undo (local DEV sandbox)", () =>
     await writeFile(f, "[]");
   });
 });
+
+describe("restricted bilingual interpreter regression", () => {
+  it.each([
+    "Don't build a booking app",
+    "Do not create a reservation system",
+    "bookstore app",
+    "notebook app",
+    "booking app with medical records",
+    "booking app with invoices and payments",
+    "booking app with export to Excel",
+    "booking app without customers",
+    "booking app with customers and a dashboard and payroll",
+    "booking app with a luxury theme and a simple theme",
+    "booking app; delete all files",
+    "لا تنشئ تطبيق حجوزات",
+    "بدي متجر كتب وليس تطبيق حجوزات",
+    "تطبيق حجوزات مع السجلات الطبية",
+    "تطبيق حجوزات مع الفواتير والدفع",
+    "تطبيق حجوزات مع لوحة تحكم وصلاحيات",
+    "تطبيق حجوزات بدون عملاء",
+    "تطبيق حجوزات فاخر بسيط",
+  ])("rejects unsupported or negated prompt %s", (prompt) => {
+    expect(interpretDev(prompt, "en")).toEqual({ ok: false, source: "dev-deterministic", reason: "unsupported" });
+  });
+
+  it.each([
+    ["booking app not luxury", "default"],
+    ["Create a non-luxury booking app", "default"],
+    ["Create a booking app with a simple design", "default"],
+    ["Create a booking management app with customers and a dashboard", "default"],
+    ["Build a premium reservation system", "luxury"],
+    ["أنشئ تطبيق حجوزات غير فاخر", "default"],
+    ["أنشئ تطبيق حجوزات للعملاء مع لوحة تحكم", "default"],
+    ["أريد نظام مواعيد بتصميم بسيط", "default"],
+    ["أنشئ تطبيق حجوزات أنيق", "luxury"],
+    ["تطبيق حجوزات فاخر", "luxury"],
+  ] as const)("interprets %s as %s", (prompt, theme) => {
+    expect(interpretDev(prompt, "ar")).toMatchObject({ ok: true, spec: { kind: "booking", locale: "ar", theme } });
+  });
+
+  it.each(["not luxury", "make it not luxurious", "خليه غير فاخر", "خليه مش فخم"])("respects negated themes: %s", (instruction) => {
+    const spec = AppSpecSchema.parse({ kind: "booking", locale: "ar", appName: "A", theme: "luxury" });
+    expect(applyChangeDev(spec, instruction)).toMatchObject({ ok: true, spec: { theme: "default" } });
+  });
+
+  it.each(["make it luxurious and add payments", "not simple", "make it luxurious or simple", "خليه افخم واضف الدفع"])("rejects ambiguous or out-of-scope change: %s", (instruction) => {
+    const spec = AppSpecSchema.parse({ kind: "booking", locale: "en", appName: "A", theme: "default" });
+    expect(applyChangeDev(spec, instruction)).toEqual({ ok: false, reason: "unsupported" });
+  });
+});
