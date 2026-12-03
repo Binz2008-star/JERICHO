@@ -18,3 +18,10 @@ Known gaps: LocalProcessSandbox shares host network/filesystem (SSRF/egress NOT 
 - `JERICHO_TEST_PRINCIPAL` is retained only as an explicit local test hook and is not production authentication.
 
 Still not implemented: OAuth, email verification delivery, rate limiting, CSRF/origin review for a deployed topology, tenant isolation, audit log, production database migration, and web sign-in UI. Do not expose the API to real users until those deployment-specific controls are reviewed.
+
+## 2026-12-04 — test principal fail-closed hardening (feature/m2-safe-builder)
+
+- Baseline: `a1f644b294494f30b2a4d1b81d9c97ce1feea575` (PR #4 merged). `createServerApp` previously injected `JERICHO_TEST_PRINCIPAL` without checking environment, taking precedence over session auth.
+- Reject startup when this override is set outside explicit `NODE_ENV=test` or `NODE_ENV=development`, including production, staging and unspecified mode. Check before creating auth or run store. Existing normal session flow is unchanged.
+- Regression tests cover denied modes and allowed development/test behavior. CI verification pending; no production deployment or full tenant-isolation claim. Never expose a development instance with an injected principal to untrusted networks.
+- Rollback: revert this change on the feature branch only; restoring the previous override is not safe for production.
