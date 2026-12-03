@@ -285,6 +285,35 @@ describe("api", () => {
     } finally { await rm(root, { recursive: true, force: true }); }
   });
 
+  it("signs in again, signs out, and revokes the old session for owned projects", async () => {
+    const { app } = await authenticatedApp();
+    const email = "workspace-auth@example.com";
+    const password = "StrongPassword123!";
+    const request = (path: string, body: unknown, cookie?: string) => app.request(path, {
+      method: "POST", headers: { "content-type": "application/json", ...(cookie ? { cookie } : {}) },
+      body: JSON.stringify(body),
+    });
+    const signup = await request("/api/auth/sign-up/email", { name: "Workspace User", email, password });
+    expect(signup.status).toBe(200);
+    const initial = signup.headers.get("set-cookie")?.split(";", 1)[0];
+    expect(initial).toBeTruthy();
+    expect((await request("/api/auth/sign-out", {}, initial)).status).toBe(200);
+    expect((await app.request("/projects", { headers: { cookie: initial! } })).status).toBe(401);
+    const signin = await request("/api/auth/sign-in/email", { email, password });
+    expect(signin.status).toBe(200);
+    const cookie = signin.headers.get("set-cookie")?.split(";", 1)[0];
+    expect(cookie).toBeTruthy();
+    expect((await app.request("/projects", { headers: { cookie: cookie! } })).status).toBe(200);
+    const created = await request("/runs", { prompt: "booking app", locale: "en" }, cookie);
+    expect(created.status).toBe(201);
+    const projectId = (await created.json() as { run: { projectId: string } }).run.projectId;
+    expect((await request("/api/auth/sign-out", {}, cookie)).status).toBe(200);
+    expect((await app.request("/projects/" + projectId + "/runs", { headers: { cookie: cookie! } })).status).toBe(401);
+    const session = await app.request("/api/auth/get-session", { headers: { cookie: cookie! } });
+    expect(session.status).toBe(200);
+    expect(await session.json()).toBeNull();
+  }, 15000);
+
   it("rejects an unauthenticated request even when auth is configured", async () => {
     const { app } = await authenticatedApp();
     const response = await app.request("/runs", {
