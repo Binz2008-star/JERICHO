@@ -4,6 +4,22 @@ import type { Locale } from "@jericho/i18n";
 export type SessionUser = { id: string; name: string; email: string };
 export type Project = { id: string; locale: Locale; createdAt: string };
 export type SavedRun = { id: string; projectId: string; state: RunState; prompt: string };
+export type BookingInput = { customer: string; date: string; time: string };
+export type Booking = BookingInput & { id: string };
+export type Preview = { status: "unsupported"; source: "dev-deterministic" } | {
+  status: "ready"; source: "dev-deterministic"; spec: { kind: "booking"; locale: Locale; appName: string; theme: "default" | "luxury" }; rejectedLatest: boolean; bookings: Booking[];
+};
+function parsePreview(value: unknown): Preview {
+  const o = object(value);
+  if (o.source !== "dev-deterministic") throw new ApiError(502);
+  if (o.status === "unsupported") return { status: "unsupported", source: o.source };
+  if (o.status !== "ready" || typeof o.rejectedLatest !== "boolean") throw new ApiError(502);
+  const spec = object(o.spec);
+  if (spec.kind !== "booking" || (spec.locale !== "ar" && spec.locale !== "en") || (spec.theme !== "default" && spec.theme !== "luxury")) throw new ApiError(502);
+  return { status: "ready", source: o.source, rejectedLatest: o.rejectedLatest,
+    spec: { kind: spec.kind, locale: spec.locale, theme: spec.theme, appName: str(spec.appName) },
+    bookings: array(o.bookings).map(v => { const b = object(v); return { id: str(b.id), customer: str(b.customer), date: str(b.date), time: str(b.time) }; }) };
+}
 export class ApiError extends Error {
   readonly status: number;
   constructor(status: number) { super("Request failed"); this.status = status; }
@@ -80,6 +96,12 @@ export function createWorkspaceApi(fetcher: typeof fetch = fetch) {
       const rows = array(object(await request("/projects/" + encodeURIComponent(projectId) + "/runs")).runs).map(savedRun);
       if (rows.some(r => r.projectId !== projectId)) throw new ApiError(502);
       return rows;
+    },
+    async preview(projectId: string): Promise<Preview> {
+      return parsePreview(object(await request("/projects/" + encodeURIComponent(projectId) + "/preview")).preview);
+    },
+    async book(projectId: string, input: BookingInput): Promise<Preview> {
+      return parsePreview(object(await post("/projects/" + encodeURIComponent(projectId) + "/preview/bookings", input)).preview);
     },
     async createRun(prompt: string, locale: Locale, projectId?: string): Promise<SavedRun> {
       const body = object(await post("/runs", {
