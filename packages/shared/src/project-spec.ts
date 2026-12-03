@@ -9,10 +9,10 @@ export const CreateProjectInputSchema = z.strictObject({
 });
 export type CreateProjectInput = z.infer<typeof CreateProjectInputSchema>;
 
-/** Run creation accepts a caller-local project label, never an identity or tenant selector. */
+/** Omit projectId for a new server-owned project; otherwise provide an existing owned ID. */
 export const CreateRunInputSchema = z.strictObject({
-  projectId: z.string().trim().min(1).max(128),
-  prompt: z.string().trim().min(1).max(4000),
+  projectId: z.string().uuid().optional(),
+  prompt: CreateProjectInputSchema.shape.prompt,
   locale: LocaleSchema,
   idempotencyKey: z.string().min(1).max(128).optional(),
 });
