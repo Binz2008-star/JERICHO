@@ -183,6 +183,63 @@ describe("api", () => {
     expect(body.run.userId).toBe(sessionBody.user.id);
   });
 
+  it.each([
+    { workspace_id: "foreign" }, { tenantId: "foreign" }, { userId: "foreign" },
+    { projectId: "" }, { projectId: "x".repeat(129) },
+    { prompt: " " }, { prompt: "x".repeat(4001) },
+    { idempotencyKey: "" }, { idempotencyKey: 123 }, { idempotencyKey: "x".repeat(129) },
+  ])("rejects invalid run fields %j", async (extra) => {
+    const app = await localApp();
+    const response = await app.request("/runs", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ projectId: "p", prompt: "booking", locale: "en", ...extra }),
+    });
+    expect(response.status).toBe(400);
+  });
+
+  it("isolates run reads, SSE and idempotency across two real auth sessions", async () => {
+    const { auth, app } = await authenticatedApp();
+    const signup = async (name: string) => {
+      const response = await app.request("/api/auth/sign-up/email", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ name, email: name + "@example.com", password: "StrongPassword123!" }),
+      });
+      expect(response.status).toBe(200);
+      const cookie = response.headers.get("set-cookie")?.split(";", 1)[0];
+      expect(cookie).toBeTruthy();
+      const session = await auth.api.getSession({ headers: new Headers({ cookie: cookie! }) });
+      expect(session?.user.id).toBeTruthy();
+      return { cookie: cookie!, userId: session!.user.id };
+    };
+    const alice = await signup("alice");
+    const bob = await signup("bob");
+    expect(alice.userId).not.toBe(bob.userId);
+    const create = async (cookie: string) => {
+      const response = await app.request("/runs", {
+        method: "POST", headers: { "content-type": "application/json", cookie },
+        body: JSON.stringify({ projectId: "local", prompt: "booking", locale: "en", idempotencyKey: "same-key" }),
+      });
+      expect(response.status).toBe(201);
+      return (await response.json() as { run: { id: string; userId: string } }).run;
+    };
+    const first = await create(alice.cookie);
+    const second = await create(bob.cookie);
+    expect(first.userId).toBe(alice.userId);
+    expect(second.userId).toBe(bob.userId);
+    expect(first.id).not.toBe(second.id);
+    expect((await create(alice.cookie)).id).toBe(first.id);
+    expect((await app.request("/runs/" + first.id, { headers: { cookie: alice.cookie } })).status).toBe(200);
+    for (const path of ["/runs/" + first.id, "/runs/" + first.id + "/events", "/runs/missing/events"]) {
+      const denied = await app.request(path, { headers: { cookie: bob.cookie, "last-event-id": "invalid" } });
+      expect(denied.status).toBe(404);
+      expect(await denied.json()).toEqual({ ok: false, error: "not_found" });
+    }
+    const gap = await app.request("/runs/" + first.id + "/events", { headers: { cookie: alice.cookie, "last-event-id": "invalid" } });
+    expect(gap.status).toBe(409);
+    const guest = await app.request("/runs/" + first.id + "/events");
+    expect(guest.status).toBe(401);
+  }, 15000);
+
   it("rejects an unauthenticated request even when auth is configured", async () => {
     const { app } = await authenticatedApp();
     const response = await app.request("/runs", {
