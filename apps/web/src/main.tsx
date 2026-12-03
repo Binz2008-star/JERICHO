@@ -28,6 +28,7 @@ function App() {
   const [signUp, setSignUp] = useState(false);
   const [error, setError] = useState<MessageKey | null>(null);
   const [logoutFailed, setLogoutFailed] = useState(false);
+  const logoutBlocked = useRef(false);
   const operation = useRef(false);
   const tr = (key: MessageKey) => t(locale, key);
 
@@ -41,7 +42,7 @@ function App() {
     let active = true;
     let sequence = 0;
     const check = async () => {
-      if (operation.current) return;
+      if (operation.current || logoutBlocked.current) return;
       const version = ++sequence;
       // Hide private data while a restored or changed session is being verified.
       setChecking(true);
@@ -79,8 +80,8 @@ function App() {
   async function logout() {
     if (operation.current) return;
     operation.current = true; setBusy(true); setUser(null); setError(null);
-    try { await api.signOut(); setLogoutFailed(false); }
-    catch { setLogoutFailed(true); setError("auth.logout_failed"); }
+    try { await api.signOut(); logoutBlocked.current = false; setLogoutFailed(false); }
+    catch { logoutBlocked.current = true; setLogoutFailed(true); setError("auth.logout_failed"); }
     finally { operation.current = false; setBusy(false); setChecking(false); }
   }
   const expire = () => { setUser(null); setError("run.error.auth"); };
