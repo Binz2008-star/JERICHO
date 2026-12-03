@@ -65,14 +65,41 @@ export function createApp(options: AppOptions = {}): Hono {
     const parsed = CreateRunInputSchema.safeParse(body);
     if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
     const rec = parsed.data;
-    const run = options.store.create({
-      principal,
-      projectId: rec.projectId,
-      prompt: rec.prompt,
-      locale: rec.locale,
-      ...(typeof rec.idempotencyKey === "string" ? { idempotencyKey: rec.idempotencyKey } : {}),
-    });
-    return c.json({ ok: true, run }, 201);
+    try {
+      const run = options.store.create({
+        principal,
+        ...(rec.projectId !== undefined ? { projectId: rec.projectId } : {}),
+        prompt: rec.prompt,
+        locale: rec.locale,
+        ...(rec.idempotencyKey !== undefined ? { idempotencyKey: rec.idempotencyKey } : {}),
+      });
+      return c.json({ ok: true, run }, 201);
+    } catch (e) {
+      const hid = hidden(e);
+      if (hid) return hid;
+      if (e instanceof RunStoreError && e.code === "conflict") return c.json({ ok: false, error: "conflict" }, 409);
+      throw e;
+    }
+  });
+
+  app.get("/projects", async (c) => {
+    const principal = await getPrincipal(c, options);
+    if (!principal || !options.store) return c.json({ ok: false, error: "unauthenticated" }, 401);
+    return c.json({ ok: true, projects: options.store.listProjects(principal) });
+  });
+
+  app.get("/projects/:id", async (c) => {
+    const principal = await getPrincipal(c, options);
+    if (!principal || !options.store) return c.json({ ok: false, error: "unauthenticated" }, 401);
+    try { return c.json({ ok: true, project: options.store.getProject(principal, c.req.param("id")) }); }
+    catch (e) { const hid = hidden(e); if (hid) return hid; throw e; }
+  });
+
+  app.get("/projects/:id/runs", async (c) => {
+    const principal = await getPrincipal(c, options);
+    if (!principal || !options.store) return c.json({ ok: false, error: "unauthenticated" }, 401);
+    try { return c.json({ ok: true, runs: options.store.listProjectRuns(principal, c.req.param("id")) }); }
+    catch (e) { const hid = hidden(e); if (hid) return hid; throw e; }
   });
 
   app.get("/runs/:id", async (c) => {
