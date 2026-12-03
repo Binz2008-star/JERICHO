@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import type { Context } from "hono";
 import { streamSSE } from "hono/streaming";
-import { CreateProjectInputSchema, eventsAfter, isTerminal, type RunEvent } from "@jericho/shared";
+import { CreateProjectInputSchema, CreateRunInputSchema, eventsAfter, isTerminal, type RunEvent } from "@jericho/shared";
 import type { Auth } from "./auth.ts";
 import { RunStore, RunStoreError, type Principal, type StoredEvent } from "./run-store.ts";
 
@@ -62,12 +62,9 @@ export function createApp(options: AppOptions = {}): Hono {
     const principal = await getPrincipal(c, options);
     if (!principal || !options.store) return c.json({ ok: false, error: principal ? "auth_unconfigured" : "unauthenticated" }, 401);
     const body: unknown = await c.req.json().catch(() => null);
-    if (!body || typeof body !== "object") return c.json({ ok: false, error: "invalid_input" }, 400);
-    const rec = body as Record<string, unknown>;
-    if ("user_id" in rec || "userId" in rec) return c.json({ ok: false, error: "invalid_input" }, 400);
-    if (typeof rec.projectId !== "string" || typeof rec.prompt !== "string" || (rec.locale !== "ar" && rec.locale !== "en")) {
-      return c.json({ ok: false, error: "invalid_input" }, 400);
-    }
+    const parsed = CreateRunInputSchema.safeParse(body);
+    if (!parsed.success) return c.json({ ok: false, error: "invalid_input" }, 400);
+    const rec = parsed.data;
     const run = options.store.create({
       principal,
       projectId: rec.projectId,
@@ -107,9 +104,17 @@ export function createApp(options: AppOptions = {}): Hono {
     if (!principal || !options.store) return c.json({ ok: false, error: principal ? "auth_unconfigured" : "unauthenticated" }, 401);
     const store = options.store;
     const runId = c.req.param("id");
+    // Authorize before interpreting the cursor; foreign and absent runs always return 404.
+    try {
+      store.get(principal, runId);
+    } catch (e) {
+      const hid = hidden(e);
+      if (hid) return hid;
+      throw e;
+    }
     const raw = c.req.header("last-event-id");
     const last = raw == null ? null : Number(raw);
-    if (raw != null && !Number.isInteger(last)) return c.json({ ok: false, error: "event_log_gap" }, 409);
+    if (raw != null && (!/^[1-9][0-9]*$/.test(raw) || !Number.isSafeInteger(last))) return c.json({ ok: false, error: "event_log_gap" }, 409);
     let cursor = last;
     try {
       const first = store.eventsAfter(principal, runId, cursor);
