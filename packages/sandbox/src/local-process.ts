@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
 import { isSafeProjectPath } from "@jericho/shared";
-import { SandboxError, type SandboxAdapter, type SandboxHandle, type StartOptions } from "./types";
+import { SandboxError, type SandboxAdapter, type SandboxHandle, type StartOptions } from "./types.ts";
 
 const LOG_CAP = 16_384;
 
