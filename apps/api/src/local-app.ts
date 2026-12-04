@@ -19,6 +19,7 @@ export async function createServerApp(env: NodeJS.ProcessEnv = process.env) {
   if (env["JERICHO_DEV_PREVIEW"] === "1" && mode !== "development" && mode !== "test") throw new Error("DEV preview requires explicit development or test mode");
   const preview = env["JERICHO_DEV_PREVIEW"] === "1" ? new DevPreview(env["JERICHO_DEV_PREVIEW_DIR"] ?? "./data/dev-previews") : undefined;
   const provider = createLocalGeneration(env);
+  if (provider && id) throw new Error("Local generation cannot use JERICHO_TEST_PRINCIPAL");
   const generation = provider ? new GenerationService(provider) : undefined;
   // Local only, no arbitrary origin or network target. Vite serves the approved web origin.
   const origin = env["JERICHO_WEB_ORIGIN"] ?? "http://localhost:5173";

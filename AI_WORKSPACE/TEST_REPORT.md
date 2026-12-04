@@ -58,3 +58,6 @@ Base main 7a68671. Acceptance: strict artifact schema and byte limits, locale co
 M3.2 API acceptance: two real auth sessions with injected provider; guest/foreign denied before calls, wrong origin and request overrides refused, only first stored prompt accepted, output JSON not_executed, no state transition, disabled by default. New integration tests added; exact-head CI pending. Live Ollama model, real network isolation, artifact durability and execution NOT TESTED.
 
 - M3.1 full CI PASS at cf34a68 (run 47404311564; install, typecheck, test, build, API smoke, prod audit). M3.2 at e5a0175 runs separately. M3.3 preliminary trusted fixture workflow added (docker-isolation-probe). It tests configuration and observable restrictions without model-generated code. Actual result pending; live inference, execution adapter, stress/escape tests and preview remain NOT TESTED/BLOCKED. Docker base image tag used only for fixture and resolved to image ID; no approved production execution image yet.
+
+## M3 security review
+Baseline exact head 5b4c0e2: full CI 47404735645 PASS and trusted Docker probe 47404735821 PASS. Review regressions: reject test-principal activation, absent Origin, revoked session during generation, changed model digest, invalid usage, repeated generation. CI pending on review head. No live Ollama or user computer used.

@@ -121,9 +121,9 @@ export function createApp(options: AppOptions = {}): Hono {
       const run = runs.find(r => r.id === runId);
       if (!run) return c.json({ ok: false, error: "not_found" }, 404);
       // Require an explicit owner action and never accept a model, prompt, or owner from the request.
-      if (!options.generation) return c.json({ ok: false, error: "generation_disabled" }, 503);
+      if (!options.generation || options.principal || !options.auth || !options.generationOrigin) return c.json({ ok: false, error: "generation_disabled" }, 503);
       if (c.req.header("sec-fetch-site") === "cross-site" ||
-          (c.req.header("origin") !== undefined && c.req.header("origin") !== options.generationOrigin))
+          c.req.header("origin") !== options.generationOrigin)
         return c.json({ ok: false, error: "invalid_origin" }, 403);
       if (c.req.header("content-type")?.split(";")[0]?.trim().toLowerCase() !== "application/json")
         return c.json({ ok: false, error: "invalid_input" }, 400);
@@ -133,12 +133,17 @@ export function createApp(options: AppOptions = {}): Hono {
       // This first stage generates from an original prompt, not a multi-turn edit.
       if (runs[0]?.id !== runId) return c.json({ ok: false, error: "edit_not_supported" }, 409);
       const generation = await options.generation.generate({ prompt: run.prompt, locale: run.locale }, c.req.raw.signal);
+      // Revalidate the real session after the long-running provider call. Never return source to a revoked session.
+      const current = await getPrincipal(c, options);
+      if (!current || current.userId !== principal.userId) return c.json({ ok: false, error: "unauthenticated" }, 401);
+      options.store.getProject(current, projectId);
       return c.json({ ok: true, runId, projectId, generation });
     } catch (e) {
       const hid = hidden(e);
       if (hid) return hid;
       if (e instanceof ProviderError) {
-        const status = e.code === "busy" ? 409 : e.code === "timeout" ? 504 : e.code === "invalid_input" ? 400 : e.code === "cancelled" ? 409 : e.code === "unavailable" ? 503 : 502;
+        if (e.code === "rate_limited") c.header("Retry-After", "10");
+        const status = e.code === "rate_limited" ? 429 : e.code === "busy" ? 409 : e.code === "timeout" ? 504 : e.code === "invalid_input" ? 400 : e.code === "cancelled" ? 409 : e.code === "unavailable" ? 503 : 502;
         return c.json({ ok: false, error: e.code }, status);
       }
       throw e;

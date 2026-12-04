@@ -15,7 +15,7 @@ const SystemPrompt = [
   "If the request cannot be satisfied by a self-contained browser app, return unsupported instead of inventing functionality.",
   "Output JSON only. The result is untrusted source code and will not be executed until separately isolated and verified.",
 ].join("\n");
-const Tags = z.object({ models: z.array(z.object({ name: z.string(), remote_host: z.string().optional(), remote_model: z.string().optional() })) });
+const Tags = z.object({ models: z.array(z.object({ name: z.string(), digest: z.string().regex(/^(?:sha256:)?[a-f0-9]{64}$/), remote_host: z.string().optional(), remote_model: z.string().optional() })) });
 const Envelope = z.object({
   model: z.string(), done: z.literal(true), done_reason: z.literal("stop"),
   response: z.string().min(1).max(MAX_BODY),
@@ -23,7 +23,7 @@ const Envelope = z.object({
   eval_count: z.number().int().nonnegative().optional(),
 });
 async function boundedJson(response: Response): Promise<unknown> {
-  if (!response.ok || !response.body) throw new ProviderError("unavailable");
+  if (!response.ok || !response.body) { void response.body?.cancel().catch(() => undefined); throw new ProviderError("unavailable"); }
   const declared = response.headers.get("content-length");
   if (declared !== null && Number(declared) > MAX_BODY) { await response.body.cancel(); throw new ProviderError("limit"); }
   const reader = response.body.getReader();
@@ -50,9 +50,11 @@ export class OllamaProvider implements AiProvider {
   readonly kind = "ollama-local";
   readonly model: string;
   private readonly fetcher: typeof fetch;
-  constructor(config: { model: string; offlineConfirmed: boolean }, fetcher: typeof fetch = fetch) {
-    if (!config.offlineConfirmed || config.model.length > 120 || !MODEL.test(config.model) || /cloud/i.test(config.model)) throw new ProviderError("invalid_config");
+  private readonly digest: string;
+  constructor(config: { model: string; digest: string; offlineConfirmed: boolean }, fetcher: typeof fetch = fetch) {
+    if (!/^(?:sha256:)?[a-f0-9]{64}$/.test(config.digest) || !config.offlineConfirmed || config.model.length > 120 || !MODEL.test(config.model) || /cloud/i.test(config.model)) throw new ProviderError("invalid_config");
     this.model = config.model;
+    this.digest = config.digest.replace(/^sha256:/, "");
     this.fetcher = fetcher;
   }
   async generate(input: CreateProjectInput, callerSignal?: AbortSignal): Promise<{ output: unknown; usage: TokenUsage | null }> {
@@ -68,7 +70,7 @@ export class OllamaProvider implements AiProvider {
       const tags = Tags.safeParse(await request("/api/tags"));
       if (!tags.success) throw new ProviderError("invalid_response");
       const matches = tags.data.models.filter(m => m.name === this.model);
-      if (matches.length !== 1 || matches.some(m => m.remote_host || m.remote_model)) throw new ProviderError("unavailable");
+      if (matches.length !== 1 || matches.some(m => m.remote_host || m.remote_model || m.digest.replace(/^sha256:/, "") !== this.digest)) throw new ProviderError("unavailable");
       const envelope = Envelope.safeParse(await request("/api/generate", {
         method: "POST", headers: { "content-type": "application/json" },
         body: JSON.stringify({
@@ -97,5 +99,5 @@ export function createLocalGeneration(env: NodeJS.ProcessEnv): OllamaProvider | 
   const provider = env["JERICHO_AI_PROVIDER"];
   if (provider === undefined || provider === "" || provider === "dev-deterministic") return undefined;
   if (provider !== "ollama" || env["NODE_ENV"] !== "development" || env["JERICHO_OLLAMA_OFFLINE_CONFIRMED"] !== "1") throw new ProviderError("invalid_config");
-  return new OllamaProvider({ model: env["JERICHO_OLLAMA_MODEL"] ?? "", offlineConfirmed: true });
+  return new OllamaProvider({ model: env["JERICHO_OLLAMA_MODEL"] ?? "", digest: env["JERICHO_OLLAMA_MODEL_DIGEST"] ?? "", offlineConfirmed: true });
 }

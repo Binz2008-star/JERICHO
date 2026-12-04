@@ -12,3 +12,5 @@
 - M3 local-first approved: branch feature/real-ai-isolated-preview from main 7a68671. Provider-neutral generation, Ollama local adapter and owner-scoped artifact endpoint implemented; exact-head CI pending. Live offline Ollama and Docker isolation evidence still required before running model-generated code. No cloud/paid services, main merge or deployment.
 
 - M3.3 first isolation-policy probe: Docker trusted fixture CI added; no model-code runtime or preview exposed. Probe result pending. Shared-kernel development isolation requires additional security review and pinned execution image before activation.
+
+- M3 review branch feature/m3-security-review from 5b4c0e2; original full CI and Docker fixture PASS. Auth/session/origin, model digest and cooldown hardening implemented; verification pending. Existing M3 branch and main unchanged. Live inference and generated execution still disabled.

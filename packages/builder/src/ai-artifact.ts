@@ -16,7 +16,7 @@ const UnsupportedSchema = z.strictObject({ outcome: z.literal("unsupported"), re
 export const ArtifactSchema = z.discriminatedUnion("outcome", [GeneratedSchema, UnsupportedSchema]);
 export type Artifact = z.infer<typeof ArtifactSchema>;
 export const ARTIFACT_FORMAT = z.toJSONSchema(ArtifactSchema);
-export type ProviderErrorCode = "invalid_input" | "invalid_config" | "unavailable" | "invalid_response" | "limit" | "timeout" | "cancelled" | "busy";
+export type ProviderErrorCode = "invalid_input" | "invalid_config" | "unavailable" | "invalid_response" | "limit" | "timeout" | "cancelled" | "busy" | "rate_limited";
 export class ProviderError extends Error {
   readonly code: ProviderErrorCode;
   constructor(code: ProviderErrorCode) { super("Generation " + code); this.code = code; this.name = "ProviderError"; }
@@ -47,21 +47,26 @@ export function validateArtifact(output: unknown, locale: CreateProjectInput["lo
 export class GenerationService {
   private readonly provider: AiProvider;
   private busy = false;
-  constructor(provider: AiProvider) { this.provider = provider; }
+  private nextAllowed = -Infinity;
+  private readonly now: () => number;
+  constructor(provider: AiProvider, now: () => number = () => performance.now()) { this.provider = provider; this.now = now; }
   async generate(input: unknown, signal?: AbortSignal): Promise<Generation> {
     const validated = CreateProjectInputSchema.safeParse(input);
     if (!validated.success) throw new ProviderError("invalid_input");
     if (signal?.aborted) throw new ProviderError("cancelled");
     if (this.busy) throw new ProviderError("busy");
+    if (this.now() < this.nextAllowed) throw new ProviderError("rate_limited");
     this.busy = true;
     try {
       const result = await this.provider.generate(validated.data, signal);
       if (signal?.aborted) throw new ProviderError("cancelled");
       const artifact = validateArtifact(result.output, validated.data.locale);
+      const usage = result.usage;
+      if (usage !== null && (!Number.isSafeInteger(usage.inputTokens) || usage.inputTokens < 0 || !Number.isSafeInteger(usage.outputTokens) || usage.outputTokens < 0 || (usage.cachedInputTokens !== undefined && (!Number.isSafeInteger(usage.cachedInputTokens) || usage.cachedInputTokens < 0 || usage.cachedInputTokens > usage.inputTokens)))) throw new ProviderError("invalid_response");
       return { provider: this.provider.kind, model: this.provider.model, artifact, usage: result.usage, execution: "not_executed" };
     } catch (e) {
       if (e instanceof ProviderError) throw e;
       throw new ProviderError("unavailable");
-    } finally { this.busy = false; }
+    } finally { this.nextAllowed = this.now() + 10_000; this.busy = false; }
   }
 }

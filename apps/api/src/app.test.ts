@@ -352,8 +352,9 @@ describe("local generation route (injected provider only)", () => {
       expect((await post(path, { confirm: true })).status).toBe(401);
       expect((await post(path, { confirm: true }, bob)).status).toBe(404);
       expect((await post(path, { confirm: true }, alice, { origin: "https://foreign.example" })).status).toBe(403);
-      expect((await post(path, { confirm: true, model: "cloud" }, alice)).status).toBe(400);
-      expect((await post(path, { confirm: true, prompt: "override" }, alice)).status).toBe(400);
+      expect((await post(path, { confirm: true }, alice)).status).toBe(403);
+      expect((await post(path, { confirm: true, model: "cloud" }, alice, { origin: "http://localhost:5173" })).status).toBe(400);
+      expect((await post(path, { confirm: true, prompt: "override" }, alice, { origin: "http://localhost:5173" })).status).toBe(400);
       expect(generate).not.toHaveBeenCalled();
       const ok = await post(path, { confirm: true }, alice, { origin: "http://localhost:5173" });
       expect(ok.status).toBe(200);
@@ -361,9 +362,10 @@ describe("local generation route (injected provider only)", () => {
       expect(await ok.json()).toMatchObject({ ok: true, runId: run.id, projectId: run.projectId, generation: { artifact: output, execution: "not_executed" } });
       expect(generate).toHaveBeenCalledWith({ prompt: "Create a task manager", locale: "en" }, expect.anything());
       expect(store.get({ userId: run.userId }, run.id).state).toBe("created");
+      expect((await post(path, { confirm: true }, alice, { origin: "http://localhost:5173" })).status).toBe(429);
       const followup = await post("/runs", { projectId: run.projectId, prompt: "change color", locale: "en" }, alice);
       const next = (await followup.json() as { run: { id: string } }).run;
-      expect((await post("/projects/" + run.projectId + "/runs/" + next.id + "/artifact", { confirm: true }, alice)).status).toBe(409);
+      expect((await post("/projects/" + run.projectId + "/runs/" + next.id + "/artifact", { confirm: true }, alice, { origin: "http://localhost:5173" })).status).toBe(409);
       expect(generate).toHaveBeenCalledTimes(1);
     } finally { store.close(); }
   }, 15000);
@@ -378,4 +380,38 @@ describe("local generation route (injected provider only)", () => {
       expect(await res.json()).toEqual({ ok: false, error: "generation_disabled" });
     } finally { store.close(); }
   });
+});
+
+describe("generation security review", () => {
+  it("refuses to enable Ollama with a test principal before opening storage", async () => {
+    await expect(createServerApp({ NODE_ENV: "development", JERICHO_TEST_PRINCIPAL: "alice", JERICHO_AI_PROVIDER: "ollama", JERICHO_OLLAMA_MODEL: "test:local", JERICHO_OLLAMA_MODEL_DIGEST: "a".repeat(64), JERICHO_OLLAMA_OFFLINE_CONFIRMED: "1" })).rejects.toThrow("Local generation cannot use JERICHO_TEST_PRINCIPAL");
+  });
+  it("discards generated source when the originating real session is revoked mid-generation", async () => {
+    const store = await RunStore.open();
+    try {
+      const auth = createAuth({ BETTER_AUTH_SECRET: "jericho-test-secret-01234567890123456789", JERICHO_AUTH_DB_PATH: ":memory:", NODE_ENV: "test" });
+      let started!: () => void, release!: () => void;
+      const entered = new Promise<void>(r => { started = r; });
+      const pending = new Promise<void>(r => { release = r; });
+      const generation = new GenerationService({ kind: "fixture", model: "fixture", generate: async () => {
+        started(); await pending;
+        return { output: { outcome: "generated", title: "Tasks", locale: "en", files: { "index.html": "<html>Private</html>", "styles.css": "body{}", "app.js": "void 0" } }, usage: null };
+      } });
+      const app = createApp({ auth, store, generation, generationOrigin: "http://localhost:5173" });
+      const signup = await app.request("/api/auth/sign-up/email", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Revoked", email: "revoked@example.test", password: "StrongPassword123!" }) });
+      expect(signup.status).toBe(200);
+      const cookie = signup.headers.get("set-cookie")!.split(";")[0]!;
+      const post = (path: string, body: unknown) => app.request(path, { method: "POST", headers: { cookie, "content-type": "application/json", origin: "http://localhost:5173" }, body: JSON.stringify(body) });
+      const created = await post("/runs", { prompt: "Create a task app", locale: "en" });
+      const { run } = await created.json() as { run: { id: string; projectId: string } };
+      const request = post("/projects/" + run.projectId + "/runs/" + run.id + "/artifact", { confirm: true });
+      // Ensure the test cannot hang indefinitely if the provider was never entered.
+      await Promise.race([entered, request.then(() => { throw new Error("provider not entered"); })]);
+      try { expect((await post("/api/auth/sign-out", {})).status).toBe(200); }
+      finally { release(); }
+      const denied = await request;
+      expect(denied.status).toBe(401);
+      expect(await denied.json()).toEqual({ ok: false, error: "unauthenticated" });
+    } finally { store.close(); }
+  }, 15000);
 });
