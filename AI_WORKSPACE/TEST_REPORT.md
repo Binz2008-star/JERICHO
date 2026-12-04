@@ -54,3 +54,5 @@ The earlier line above recorded `api 32`. On the identical tree `apps/api` repor
 
 ## M3.1 generation contract — 2026-12-04
 Base main 7a68671. Acceptance: strict artifact schema and byte limits, locale consistency, honest unsupported, one active generation, fixed loopback endpoints, installed local tag, cloud/remote tag rejection, malformed/truncated/oversized output rejection, cancel-before-call, explicit dev opt-in. Injected HTTP tests only; live Ollama model and effective daemon egress isolation NOT TESTED. Docker and generated preview BLOCKED until isolation verification. Full exact-head CI pending. No source execution or paid services.
+
+M3.2 API acceptance: two real auth sessions with injected provider; guest/foreign denied before calls, wrong origin and request overrides refused, only first stored prompt accepted, output JSON not_executed, no state transition, disabled by default. New integration tests added; exact-head CI pending. Live Ollama model, real network isolation, artifact durability and execution NOT TESTED.

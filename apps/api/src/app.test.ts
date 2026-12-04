@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { GenerationService } from "@jericho/builder";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -323,5 +324,58 @@ describe("api", () => {
     });
     expect(response.status).toBe(401);
     expect(await response.json()).toEqual({ ok: false, error: "unauthenticated" });
+  });
+});
+
+describe("local generation route (injected provider only)", () => {
+  it("authorizes owned original prompts before generation, never executes or advances the run", async () => {
+    const store = await RunStore.open();
+    try {
+      const auth = createAuth({ BETTER_AUTH_SECRET: "jericho-test-secret-01234567890123456789", JERICHO_AUTH_DB_PATH: ":memory:", NODE_ENV: "test" });
+      const output = { outcome: "generated", title: "Tasks", locale: "en", files: { "index.html": "<html>Tasks</html>", "styles.css": "body{}", "app.js": "document.body.dataset.test='1'" } };
+      const generate = vi.fn(async () => ({ output, usage: null }));
+      const generation = new GenerationService({ kind: "fixture", model: "fixture", generate });
+      const app = createApp({ auth, store, generation, generationOrigin: "http://localhost:5173" });
+      async function signup(name: string) {
+        const res = await app.request("/api/auth/sign-up/email", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name, email: name + "@example.test", password: "StrongPassword123!" }) });
+        expect(res.status).toBe(200);
+        const cookie = res.headers.get("set-cookie")?.split(";")[0];
+        expect(cookie).toBeTruthy();
+        return cookie!;
+      }
+      const alice = await signup("artifact-alice"), bob = await signup("artifact-bob");
+      const post = (path: string, body: unknown, cookie?: string, extra?: Record<string, string>) => app.request(path, { method: "POST", headers: { "content-type": "application/json", ...(cookie ? { cookie } : {}), ...extra }, body: JSON.stringify(body) });
+      const created = await post("/runs", { prompt: "Create a task manager", locale: "en" }, alice);
+      expect(created.status).toBe(201);
+      const { run } = await created.json() as { run: { id: string; projectId: string; userId: string } };
+      const path = "/projects/" + run.projectId + "/runs/" + run.id + "/artifact";
+      expect((await post(path, { confirm: true })).status).toBe(401);
+      expect((await post(path, { confirm: true }, bob)).status).toBe(404);
+      expect((await post(path, { confirm: true }, alice, { origin: "https://foreign.example" })).status).toBe(403);
+      expect((await post(path, { confirm: true, model: "cloud" }, alice)).status).toBe(400);
+      expect((await post(path, { confirm: true, prompt: "override" }, alice)).status).toBe(400);
+      expect(generate).not.toHaveBeenCalled();
+      const ok = await post(path, { confirm: true }, alice, { origin: "http://localhost:5173" });
+      expect(ok.status).toBe(200);
+      expect(ok.headers.get("cache-control")).toBe("no-store");
+      expect(await ok.json()).toMatchObject({ ok: true, runId: run.id, projectId: run.projectId, generation: { artifact: output, execution: "not_executed" } });
+      expect(generate).toHaveBeenCalledWith({ prompt: "Create a task manager", locale: "en" }, expect.anything());
+      expect(store.get({ userId: run.userId }, run.id).state).toBe("created");
+      const followup = await post("/runs", { projectId: run.projectId, prompt: "change color", locale: "en" }, alice);
+      const next = (await followup.json() as { run: { id: string } }).run;
+      expect((await post("/projects/" + run.projectId + "/runs/" + next.id + "/artifact", { confirm: true }, alice)).status).toBe(409);
+      expect(generate).toHaveBeenCalledTimes(1);
+    } finally { store.close(); }
+  }, 15000);
+  it("returns disabled for an owner unless explicitly configured", async () => {
+    const store = await RunStore.open();
+    try {
+      const principal = { userId: "alice" };
+      const run = store.create({ principal, prompt: "Create a task manager", locale: "en" });
+      const app = createApp({ principal, store });
+      const res = await app.request("/projects/" + run.projectId + "/runs/" + run.id + "/artifact", { method: "POST", headers: { "content-type": "application/json" }, body: '{"confirm":true}' });
+      expect(res.status).toBe(503);
+      expect(await res.json()).toEqual({ ok: false, error: "generation_disabled" });
+    } finally { store.close(); }
   });
 });

@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { GenerationService, ProviderError } from "@jericho/builder";
 import { bodyLimit } from "hono/body-limit";
 import { DevPreview, PreviewError, parseBooking } from "./dev-preview.ts";
 import type { Context } from "hono";
@@ -14,6 +15,8 @@ export interface AppOptions {
   readonly store?: RunStore;
   readonly pollForMs?: number;
   readonly preview?: DevPreview;
+  readonly generation?: GenerationService;
+  readonly generationOrigin?: string;
 }
 
 /** In-memory demo log for SSE retry verification. Not a real run store. */
@@ -103,6 +106,43 @@ export function createApp(options: AppOptions = {}): Hono {
     if (!principal || !options.store) return c.json({ ok: false, error: "unauthenticated" }, 401);
     try { return c.json({ ok: true, runs: options.store.listProjectRuns(principal, c.req.param("id")) }); }
     catch (e) { const hid = hidden(e); if (hid) return hid; throw e; }
+  });
+
+  // Explicit local source generation only. No execution, preview, run transition or artifact persistence.
+  app.post("/projects/:id/runs/:runId/artifact", bodyLimit({ maxSize: 1024 }), async c => {
+    c.header("Cache-Control", "no-store");
+    c.header("X-Content-Type-Options", "nosniff");
+    const principal = await getPrincipal(c, options);
+    if (!principal || !options.store) return c.json({ ok: false, error: "unauthenticated" }, 401);
+    try {
+      const projectId = c.req.param("id");
+      const runId = c.req.param("runId");
+      const runs = options.store.listProjectRuns(principal, projectId);
+      const run = runs.find(r => r.id === runId);
+      if (!run) return c.json({ ok: false, error: "not_found" }, 404);
+      // Require an explicit owner action and never accept a model, prompt, or owner from the request.
+      if (!options.generation) return c.json({ ok: false, error: "generation_disabled" }, 503);
+      if (c.req.header("sec-fetch-site") === "cross-site" ||
+          (c.req.header("origin") !== undefined && c.req.header("origin") !== options.generationOrigin))
+        return c.json({ ok: false, error: "invalid_origin" }, 403);
+      if (c.req.header("content-type")?.split(";")[0]?.trim().toLowerCase() !== "application/json")
+        return c.json({ ok: false, error: "invalid_input" }, 400);
+      const body: unknown = await c.req.json().catch(() => null);
+      if (!body || typeof body !== "object" || Array.isArray(body) || Object.keys(body).length !== 1 || !("confirm" in body) || body.confirm !== true)
+        return c.json({ ok: false, error: "invalid_input" }, 400);
+      // This first stage generates from an original prompt, not a multi-turn edit.
+      if (runs[0]?.id !== runId) return c.json({ ok: false, error: "edit_not_supported" }, 409);
+      const generation = await options.generation.generate({ prompt: run.prompt, locale: run.locale }, c.req.raw.signal);
+      return c.json({ ok: true, runId, projectId, generation });
+    } catch (e) {
+      const hid = hidden(e);
+      if (hid) return hid;
+      if (e instanceof ProviderError) {
+        const status = e.code === "busy" ? 409 : e.code === "timeout" ? 504 : e.code === "invalid_input" ? 400 : e.code === "cancelled" ? 409 : e.code === "unavailable" ? 503 : 502;
+        return c.json({ ok: false, error: e.code }, status);
+      }
+      throw e;
+    }
   });
 
   // Explicit DEV preview: authenticate and authorize before any child is started.
