@@ -1,7 +1,7 @@
 name: browser-workspace-acceptance
 on:
   push:
-    branches: [feature/product-builder-experience]
+    branches: [feature/studio-evaluated-builder]
 permissions: { contents: read }
 jobs:
   browser:
