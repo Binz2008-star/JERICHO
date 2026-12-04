@@ -51,3 +51,6 @@ The earlier line above recorded `api 32`. On the identical tree `apps/api` repor
 - Integrate the evaluated deterministic parser into the previously browser-tested Studio branch. Preserve frozen evaluation inputs, results and product functionality. Browser acceptance and full CI must verify this integrated head; no production readiness claim.
 
 - Workspace UX: owner-filtered title derived from first prompt (no schema migration), and per-request supported/refused labels derived from reconstructed deterministic preview history, not execution receipts. Added response validation, title persistence assertion and browser checks for refusal, title and Arabic venue build. Full gates required at this head. Revert only this change if regressions arise.
+
+## M3.1 generation contract — 2026-12-04
+Base main 7a68671. Acceptance: strict artifact schema and byte limits, locale consistency, honest unsupported, one active generation, fixed loopback endpoints, installed local tag, cloud/remote tag rejection, malformed/truncated/oversized output rejection, cancel-before-call, explicit dev opt-in. Injected HTTP tests only; live Ollama model and effective daemon egress isolation NOT TESTED. Docker and generated preview BLOCKED until isolation verification. Full exact-head CI pending. No source execution or paid services.
