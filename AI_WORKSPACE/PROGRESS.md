@@ -10,3 +10,5 @@
 - Eval-001 (owner-authorized 2026-12-04): runner, 30-case bilingual dataset, frozen criteria, 61 builder tests. Dev-adapter run: C1 83.3%, C3 PASS, C4 FAIL (5 false successes) — real defects in the keyword rules, not fixed here. Live AI adapter BLOCKED. Branch `feature/eval-001-bilingual-prompts` (not pushed: no GitHub credentials in this environment; delivered as a Git bundle).
 
 - M3 local-first approved: branch feature/real-ai-isolated-preview from main 7a68671. Provider-neutral generation, Ollama local adapter and owner-scoped artifact endpoint implemented; exact-head CI pending. Live offline Ollama and Docker isolation evidence still required before running model-generated code. No cloud/paid services, main merge or deployment.
+
+- M3.3 first isolation-policy probe: Docker trusted fixture CI added; no model-code runtime or preview exposed. Probe result pending. Shared-kernel development isolation requires additional security review and pinned execution image before activation.

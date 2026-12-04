@@ -1,0 +1,21 @@
+name: docker-isolation-probe
+on:
+  push:
+    branches: [feature/real-ai-isolated-preview]
+permissions: { contents: read }
+jobs:
+  trusted-fixture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Select public trusted fixture image (test only)
+        run: |
+          docker pull node:22-alpine
+          image="$(docker image inspect node:22-alpine --format '{{.Id}}')"
+          printf 'JERICHO_DOCKER_PROBE_IMAGE=%s\n' "$image" >> "$GITHUB_ENV"
+          docker image inspect node:22-alpine --format '{{json .RepoDigests}}'
+      - name: Inspect and exercise isolation policy with trusted fixture
+        run: node packages/sandbox/scripts/probe-docker-isolation.mjs
