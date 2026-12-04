@@ -61,3 +61,5 @@ M3.2 API acceptance: two real auth sessions with injected provider; guest/foreig
 
 ## M3 security review
 Baseline exact head 5b4c0e2: full CI 47404735645 PASS and trusted Docker probe 47404735821 PASS. Review regressions: reject test-principal activation, absent Origin, revoked session during generation, changed model digest, invalid usage, repeated generation. CI pending on review head. No live Ollama or user computer used.
+
+- Extended trusted Docker fixture on review branch: runtime seccomp, actual host file isolation check, cgroup v2 values and active network denial; unique-label cleanup. Pending CI. No generated code, external AI calls or user PC access.

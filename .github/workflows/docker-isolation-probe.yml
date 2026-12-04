@@ -1,7 +1,7 @@
 name: docker-isolation-probe
 on:
   push:
-    branches: [feature/real-ai-isolated-preview]
+    branches: [feature/real-ai-isolated-preview, feature/m3-security-review]
 permissions: { contents: read }
 jobs:
   trusted-fixture:

@@ -2,6 +2,9 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { spawnSync } from "node:child_process";
+import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 const image = process.env.JERICHO_DOCKER_PROBE_IMAGE ?? "";
 if (!/^sha256:[a-f0-9]{64}$/.test(image)) throw new Error("An explicitly selected, already present image ID is required");
@@ -11,6 +14,8 @@ function docker(args, timeout = 15_000) {
   if (r.error || r.status !== 0) throw new Error("Docker probe command failed: " + args[0]);
   return r.stdout.trim();
 }
+const sentinelDir = mkdtempSync(join(tmpdir(), "jericho-host-probe-"));
+const sentinel = join(sentinelDir, "host-only.txt");
 const fixture = [
   'const assert = require("node:assert/strict");',
   'const fs = require("node:fs");',
@@ -22,18 +27,30 @@ const fixture = [
   'assert.match(status, /^NoNewPrivs:\\s+1$/m);',
   'assert.ok(!fs.existsSync("/var/run/docker.sock"));',
   'assert.ok(!fs.existsSync("/run/docker.sock"));',
-  'assert.ok(!fs.existsSync("/jericho-host-sentinel"));',
+  'assert.match(status, /^Seccomp:\\s+2$/m);',
+  'assert.ok(!fs.existsSync(' + JSON.stringify(sentinel) + '));',
   'assert.equal(process.env.JERICHO_HOST_PROBE_SECRET, undefined);',
   'assert.deepEqual(Object.keys(os.networkInterfaces()).sort(), ["lo"]);',
   'assert.throws(() => fs.writeFileSync("/root-probe", "x"), e => e.code === "EROFS" || e.code === "EACCES");',
   'fs.writeFileSync("/tmp/probe", "ok"); assert.equal(fs.readFileSync("/tmp/probe", "utf8"), "ok");',
-  'console.log("TRUSTED_FIXTURE_PASS");',
+  'assert.equal(fs.readFileSync("/sys/fs/cgroup/memory.max", "utf8").trim(), "134217728");',
+  'assert.equal(fs.readFileSync("/sys/fs/cgroup/memory.swap.max", "utf8").trim(), "0");',
+  'assert.equal(fs.readFileSync("/sys/fs/cgroup/pids.max", "utf8").trim(), "64");',
+  'const [quota,period] = fs.readFileSync("/sys/fs/cgroup/cpu.max","utf8").trim().split(/\\s+/).map(Number); assert.equal(quota/period,0.5);',
+  'const net = require("node:net");',
+  // Reserved documentation address; an unexpected connection or timeout fails the fixture.
+  'const conn = net.connect({host:"192.0.2.1",port:80});',
+  'conn.setTimeout(2000);',
+  'conn.once("connect",()=>{conn.destroy();throw new Error("Unexpected network access");});',
+  'conn.once("timeout",()=>{conn.destroy();throw new Error("Network denial not proven");});',
+  'conn.once("error",e=>{assert.ok(["ENETUNREACH","EHOSTUNREACH"].includes(e.code));console.log("TRUSTED_FIXTURE_PASS");});',
 ].join("\n");
 
 let created = false;
 try {
+  writeFileSync(sentinel, "host-only fixture", { mode: 0o600 });
   docker(["image", "inspect", image]);
-  docker(["create", "--pull=never", "--name", name,
+  docker(["create", "--pull=never", "--name", name, "--label", "jericho.probe=" + name,
     "--network", "none", "--read-only",
     "--user", "65532:65532", "--cap-drop", "ALL", "--security-opt", "no-new-privileges=true",
     "--memory", "128m", "--memory-swap", "128m", "--cpus", "0.5", "--pids-limit", "64",
@@ -57,6 +74,7 @@ try {
   assert.ok(!h.Binds?.length);
   assert.ok(!h.PortBindings || Object.keys(h.PortBindings).length === 0);
   assert.notEqual(h.PidMode, "host");
+  assert.ok(!h.SecurityOpt?.some(v => /unconfined/.test(v)));
   assert.notEqual(h.IpcMode, "host");
   assert.ok(!h.Devices?.length);
   assert.ok(!h.DeviceRequests?.length);
@@ -74,11 +92,13 @@ try {
   assert.equal(JSON.parse(docker(["inspect", name]))[0].State.ExitCode, 0);
   console.log("PASS: Docker inspected policy and trusted runtime fixture, image " + image);
 } finally {
-  // Clean up even when the CLI times out; never delete unrelated containers.
-  if (created) {
-    docker(["rm", "-f", name]);
-    const check = spawnSync("docker", ["inspect", name], { encoding: "utf8", timeout: 5000 });
-    if (check.error || check.status === 0) throw new Error("Probe container cleanup not verified");
+  // Query by our unique label even if create timed out after reaching the daemon.
+  try {
+    const matches = docker(["ps", "-aq", "--filter", "label=jericho.probe=" + name]).split(/\s+/).filter(Boolean);
+    if (matches.length > 1) throw new Error("Unexpected probe container count");
+    if (matches[0]) docker(["rm", "-f", matches[0]]);
+    if (docker(["ps", "-aq", "--filter", "label=jericho.probe=" + name]) !== "") throw new Error("Probe cleanup not verified");
+    if (created && matches.length !== 1) throw new Error("Created probe disappeared unexpectedly");
     console.log("PASS: probe container removed");
-  }
+  } finally { rmSync(sentinelDir, { recursive: true, force: true }); }
 }
