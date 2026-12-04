@@ -1,4 +1,4 @@
-import type { Files } from "./spec";
+import type { Files } from "./spec.ts";
 
 export interface Version { readonly id: number; readonly message: string; readonly files: Files; }
 

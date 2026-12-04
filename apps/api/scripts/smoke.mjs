@@ -12,6 +12,7 @@ const child = spawn(process.execPath, ["--experimental-strip-types", resolve(roo
     JERICHO_API_PORT: port,
     BETTER_AUTH_SECRET: process.env.BETTER_AUTH_SECRET ?? "s".repeat(32),
     JERICHO_AUTH_DB_PATH: ":memory:",
+    JERICHO_RUN_DB_PATH: ":memory:",
   },
   stdio: ["ignore", "pipe", "pipe"]
 });

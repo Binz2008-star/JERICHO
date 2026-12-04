@@ -8,10 +8,22 @@ export interface Principal { readonly userId: string }
 
 export interface CreateRunInput {
   readonly principal: Principal;
-  readonly projectId: string;
+  readonly projectId?: string;
   readonly prompt: string;
   readonly locale: "ar" | "en";
   readonly idempotencyKey?: string;
+}
+
+export interface StoredProject {
+  readonly title: string | null;
+  readonly id: string;
+  readonly locale: "ar" | "en";
+  readonly createdAt: string;
+}
+
+export interface ProjectRun extends StoredRun {
+  readonly prompt: string;
+  readonly locale: "ar" | "en";
 }
 
 export interface StoredRun {
@@ -51,6 +63,13 @@ export class RunStoreError extends Error {
 }
 
 const SCHEMA = `
+CREATE TABLE IF NOT EXISTS projects (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  locale TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS projects_owner ON projects(user_id, created_at);
 CREATE TABLE IF NOT EXISTS runs (
   id TEXT PRIMARY KEY,
   project_id TEXT NOT NULL,
@@ -98,29 +117,20 @@ function processStamp(pid: number): string | null {
 }
 
 function acquireLock(lockPath: string): number {
-  const stamp = processStamp(process.pid) ?? `${process.pid}:nostamp`;
-  const take = () => {
-    const fd = openSync(lockPath, "wx");
-    writeFileSync(fd, stamp);
-    return fd;
-  };
-  try {
-    return take();
-  } catch {
-    if (!existsSync(lockPath)) throw new RunStoreError("conflict", "lock failed");
-    const held = readFileSync(lockPath, "utf8").trim();
-    const pid = Number(held.split(":")[0]);
-    const live = Number.isFinite(pid) && processStamp(pid) === held;
-    if (live) throw new RunStoreError("conflict", "store already open");
-    try { unlinkSync(lockPath); } catch { /* raced */ }
-    return take();
-  }
+  // Fail closed: never auto-remove a lock, even if its owner appears dead.
+  // Recovery requires an operator to verify that no writer is active.
+  let fd: number;
+  try { fd = openSync(lockPath, "wx", 0o600); }
+  catch { throw new RunStoreError("conflict", "store already open or lock unavailable"); }
+  try { writeFileSync(fd, processStamp(process.pid) ?? String(process.pid)); }
+  catch (e) { closeSync(fd); unlinkSync(lockPath); throw e; }
+  return fd;
 }
 
 export class RunStore {
   private db: Database;
   private readonly path: string | null;
-  private readonly lockFd: number | null;
+  private lockFd: number | null;
   private readonly SQL: Awaited<ReturnType<typeof initSqlJs>>;
 
   private constructor(
@@ -149,24 +159,35 @@ export class RunStore {
    */
   static async openFile(path: string): Promise<RunStore> {
     const lockFd = acquireLock(`${path}.lock`);
-    const SQL = await initSqlJs();
-    const db = existsSync(path) ? new SQL.Database(readFileSync(path)) : new SQL.Database();
-    db.run(SCHEMA);
-    return new RunStore(db, path, lockFd, SQL);
+    try {
+      const SQL = await initSqlJs();
+      const exists = existsSync(path);
+      const db = exists ? new SQL.Database(readFileSync(path)) : new SQL.Database();
+      db.run(SCHEMA);
+      const store = new RunStore(db, path, lockFd, SQL);
+      if (!exists) store.persist();
+      return store;
+    } catch (e) {
+      closeSync(lockFd);
+      unlinkSync(`${path}.lock`);
+      throw e;
+    }
   }
 
   close(): void {
     if (this.lockFd == null || !this.path) return;
     closeSync(this.lockFd);
-    try { unlinkSync(`${this.path}.lock`); } catch { /* already gone */ }
+    this.lockFd = null;
+    unlinkSync(`${this.path}.lock`);
   }
 
   private persist(): void {
     if (!this.path) return;
+    if (this.lockFd === null) throw new RunStoreError("conflict", "store closed");
     const tmp = `${this.path}.tmp`;
     try {
       const bytes = this.db.export();
-      const fd = openSync(tmp, "w");
+      const fd = openSync(tmp, "w", 0o600);
       try {
         writeFileSync(fd, bytes);
         fsyncSync(fd);
@@ -189,22 +210,35 @@ export class RunStore {
   }
 
   create(input: CreateRunInput): StoredRun {
+    if (this.path && this.lockFd === null) throw new RunStoreError("conflict", "store closed");
+    if (input.projectId !== undefined) this.getProject(input.principal, input.projectId);
     if (input.idempotencyKey) {
       const existing = this.db.exec(
-        "SELECT id FROM runs WHERE user_id = ? AND idempotency_key = ?",
+        "SELECT id, project_id, prompt, locale FROM runs WHERE user_id = ? AND idempotency_key = ?",
         [input.principal.userId, input.idempotencyKey],
       );
-      const hit = existing[0]?.values[0]?.[0];
-      if (typeof hit === "string") return this.requireOwned(input.principal, hit);
+      const hit = existing[0]?.values[0];
+      if (hit && typeof hit[0] === "string") {
+        if ((input.projectId !== undefined && input.projectId !== hit[1]) || input.prompt !== hit[2] || input.locale !== hit[3]) {
+          throw new RunStoreError("conflict", "idempotency key reused with different request");
+        }
+        this.getProject(input.principal, String(hit[1]));
+        return this.requireOwned(input.principal, hit[0]);
+      }
     }
     const id = uid();
+    const projectId = input.projectId ?? uid();
     const at = new Date().toISOString();
     this.db.run("BEGIN");
     try {
+      if (input.projectId === undefined) {
+        this.db.run("INSERT INTO projects (id, user_id, locale, created_at) VALUES (?, ?, ?, ?)",
+          [projectId, input.principal.userId, input.locale, at]);
+      }
       this.db.run(
         `INSERT INTO runs (id, project_id, user_id, prompt, locale, state, retries, version, idempotency_key, created_at)
          VALUES (?, ?, ?, ?, ?, 'created', 0, 1, ?, ?)`,
-        [id, input.projectId, input.principal.userId, input.prompt, input.locale, input.idempotencyKey ?? null, at],
+        [id, projectId, input.principal.userId, input.prompt, input.locale, input.idempotencyKey ?? null, at],
       );
       this.db.run(
         `INSERT INTO run_events (id, run_id, seq, state, at) VALUES (?, ?, 1, 'created', ?)`,
@@ -213,10 +247,31 @@ export class RunStore {
       this.db.run("COMMIT");
       this.persist();
     } catch (e) {
-      this.db.run("ROLLBACK");
+      try { this.db.run("ROLLBACK"); } catch { /* commit already completed */ }
       throw e;
     }
     return this.requireOwned(input.principal, id);
+  }
+
+  listProjects(principal: Principal): StoredProject[] {
+    const rows = this.db.exec("SELECT p.id, p.locale, p.created_at, (SELECT substr(r.prompt,1,120) FROM runs r WHERE r.project_id = p.id AND r.user_id = p.user_id ORDER BY r.created_at ASC, r.rowid ASC LIMIT 1) FROM projects p WHERE p.user_id = ? ORDER BY p.created_at DESC, p.id LIMIT 100", [principal.userId]);
+    return (rows[0]?.values ?? []).map(toProject);
+  }
+
+  getProject(principal: Principal, id: string): StoredProject {
+    const rows = this.db.exec("SELECT p.id, p.locale, p.created_at, (SELECT substr(r.prompt,1,120) FROM runs r WHERE r.project_id = p.id AND r.user_id = p.user_id ORDER BY r.created_at ASC, r.rowid ASC LIMIT 1) FROM projects p WHERE p.id = ? AND p.user_id = ?", [id, principal.userId]);
+    const row = rows[0]?.values[0];
+    if (!row) throw new RunStoreError("not_found", "project not found");
+    return toProject(row);
+  }
+
+  listProjectRuns(principal: Principal, id: string): ProjectRun[] {
+    this.getProject(principal, id);
+    const rows = this.db.exec("SELECT id, project_id, user_id, state, retries, version, prompt, locale FROM runs WHERE project_id = ? AND user_id = ? ORDER BY created_at ASC, rowid ASC LIMIT 100", [id, principal.userId]);
+    return (rows[0]?.values ?? []).map(v => ({
+      id: String(v[0]), projectId: String(v[1]), userId: String(v[2]), state: String(v[3]) as RunState,
+      retries: Number(v[4]), version: Number(v[5]), prompt: String(v[6]), locale: String(v[7]) as "ar" | "en",
+    }));
   }
 
   get(principal: Principal, runId: string): StoredRun {
@@ -393,6 +448,11 @@ export class RunStore {
       version: Number(v[5]),
     };
   }
+}
+
+function toProject(v: unknown[]): StoredProject {
+  const title = typeof v[3] === "string" ? v[3].replace(/\s+/g, " ").trim() : "";
+  return { id: String(v[0]), locale: String(v[1]) as "ar" | "en", createdAt: String(v[2]), title: title || null };
 }
 
 function toEvent(v: unknown[]): StoredEvent {

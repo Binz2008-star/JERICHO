@@ -20,8 +20,10 @@ export interface SandboxAdapter {
 }
 export type SandboxErrorCode = "unsafe_path" | "start_timeout" | "exited_early";
 export class SandboxError extends Error {
-  constructor(readonly code: SandboxErrorCode, message: string) {
+  readonly code: SandboxErrorCode;
+  constructor(code: SandboxErrorCode, message: string) {
     super(message);
+    this.code = code;
     this.name = "SandboxError";
   }
 }

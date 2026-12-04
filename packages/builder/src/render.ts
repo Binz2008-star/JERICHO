@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { AppSpecSchema, type AppSpec, type Files } from "./spec";
+import { AppSpecSchema, type AppSpec, type Files } from "./spec.ts";
 
 const tpl = (name: string): string => readFileSync(new URL(`../templates/booking/${name}`, import.meta.url), "utf8");
 

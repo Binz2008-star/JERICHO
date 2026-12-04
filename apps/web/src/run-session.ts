@@ -53,7 +53,7 @@ export const browserConnect: SseConnector = async (url, lastId, signal) => {
   return { status: res.status, events: parseSse(text), closed: true };
 };
 
-/** Client never sends user_id. Identity is injected by the test server only. */
+/** Client never sends user_id; the server derives ownership from the session. */
 export async function startRun(input: StartRunInput): Promise<{ ok: true; runId: string } | { ok: false; key: MessageKey }> {
   const fetchImpl = input.fetchImpl ?? fetch;
   let res: Response;
@@ -62,7 +62,7 @@ export async function startRun(input: StartRunInput): Promise<{ ok: true; runId:
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
-        projectId: input.projectId ?? "local",
+        ...(input.projectId !== undefined ? { projectId: input.projectId } : {}),
         prompt: input.prompt,
         locale: input.locale,
       }),
