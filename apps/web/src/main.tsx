@@ -208,7 +208,7 @@ function Workspace({ locale, onExpired }: { locale: Locale; onExpired: () => voi
         {!busy && !error && projects.length === 0 && <p>{tr("workspace.empty")}</p>}
         <div className="project-grid">
           {projects.map(p => <button className="project-card card" key={p.id} disabled={busy} onClick={() => openProject(p.id)}>
-            <strong>{tr("workspace.project")} {p.id.slice(0, 8)}</strong>
+            <strong dir="auto">{p.title ?? (tr("workspace.project") + " " + p.id.slice(0, 8))}</strong>
             <span>{new Date(p.createdAt).toLocaleString(locale === "ar" ? "ar-AE" : "en-AE")}</span>
             <span>{p.locale === "ar" ? "العربية" : "English"}</span>
           </button>)}
@@ -220,7 +220,7 @@ function Workspace({ locale, onExpired }: { locale: Locale; onExpired: () => voi
           <div className="panel-header">{tr("tab.chat")}<button className="lang" disabled={busy || !selected} onClick={() => { if (selected) openProject(selected); }}>{tr("workspace.refresh")}</button></div>
           <div className="chat-messages">
             {runs.length === 0 && <p>{tr("status.empty")}</p>}
-            {runs.map(r => <div className="run-entry" key={r.id}><div className="message user">{r.prompt}</div></div>)}
+            {runs.map(r => { const decision = preview?.decisions.find(d => d.runId === r.id); return <div className="run-entry" key={r.id}><div className="message user" dir="auto">{r.prompt}</div>{decision && <span className={"request-decision " + (decision.supported ? "supported" : "refused")}>{tr(decision.supported ? "studio.request_supported" : "studio.request_refused")}</span>}</div>; })}
           </div>
           <div className="studio-result" role="status">
             {busy ? tr("studio.checking") : preview?.status === "ready" ? tr(preview.rejectedLatest ? "studio.rejected_change" : "studio.ready") : preview?.status === "unsupported" ? tr("studio.unsupported") : tr("studio.not_ready")}

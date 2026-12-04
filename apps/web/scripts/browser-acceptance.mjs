@@ -63,6 +63,7 @@ try {
   await page.getByText("That change is not supported. Your last working design and bookings are preserved.", { exact: true }).waitFor();
   await page.locator(".booking-app.luxury").waitFor();
   await page.locator(".booking-list").getByText("Acceptance customer", { exact: true }).waitFor();
+  await page.getByText("Request not supported", { exact: true }).waitFor();
   await screenshot(page, "10-rejected-change");
   await page.locator(".composer textarea").fill("Make the theme simple");
   await page.locator(".composer button").click();
@@ -71,6 +72,7 @@ try {
   await button(page, "My projects").click();
   await page.locator(".project-card").waitFor();
   assert.equal(await page.locator(".project-card").count(), 1);
+  await page.locator(".project-card").getByText("Create a booking app with customers and a dashboard", { exact: true }).waitFor();
   await screenshot(page, "04-projects-desktop");
   await page.locator(".project-card").click();
   await page.getByText("Make the theme simple", { exact: true }).waitFor();
@@ -104,6 +106,14 @@ try {
   await page.locator(".project-card").waitFor();
   await screenshot(page, "07-arabic-mobile-projects");
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), "mobile horizontal overflow");
+
+  // Real Arabic venue request via the integrated evaluated parser.
+  await button(page, "البداية").click();
+  await page.getByLabel("شو بدك تصنع اليوم؟", { exact: true }).fill("ابني لي نظام مواعيد لصالون تجميل");
+  await page.locator(".start .cta").click();
+  await button(page, "تطبيقي").click();
+  await page.locator(".booking-app[lang=ar][dir=rtl]").waitFor();
+  await screenshot(page, "11-arabic-venue-preview");
 
   // Second real account in an independent browser cookie jar.
   const b = await browser.newContext({ viewport: { width: 390, height: 844 } });

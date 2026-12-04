@@ -21,18 +21,21 @@ export function parseBooking(v: unknown): BookingInput {
   if (!Number.isFinite(d.getTime()) || d.toISOString().slice(0, 10) !== o.date) throw new PreviewError(400);
   return { customer: o.customer.trim(), date: o.date, time: o.time };
 }
-export function planPreview(runs: readonly ProjectRun[]): { spec: AppSpec | null; rejectedLatest: boolean } {
+export type PreviewDecision = { runId: string; supported: boolean };
+export function planPreview(runs: readonly ProjectRun[]): { spec: AppSpec | null; rejectedLatest: boolean; decisions: PreviewDecision[] } {
   // Never reconstruct from a truncated history. The current store caps reads at 100.
   if (runs.length >= 100) throw new PreviewError(409);
   let spec: AppSpec | null = null;
   let rejectedLatest = false;
+  const decisions: PreviewDecision[] = [];
   for (const run of runs) {
     const result: ReturnType<typeof interpretDev> | ReturnType<typeof applyChangeDev> =
       spec ? applyChangeDev(spec, run.prompt) : interpretDev(run.prompt, run.locale);
     rejectedLatest = !result.ok;
+    decisions.push({ runId: run.id, supported: result.ok });
     if (result.ok) spec = result.spec;
   }
-  return { spec, rejectedLatest };
+  return { spec, rejectedLatest, decisions };
 }
 
 /** Explicit DEV-only, trusted static templates. Not a security sandbox or arbitrary code runner.
@@ -47,10 +50,10 @@ export class DevPreview {
   }
   async run(projectId: string, runs: readonly ProjectRun[], booking?: BookingInput) {
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(projectId)) throw new PreviewError(400);
-    const { spec, rejectedLatest } = planPreview(runs);
+    const { spec, rejectedLatest, decisions } = planPreview(runs);
     if (!spec) {
       if (booking) throw new PreviewError(409);
-      return { status: "unsupported" as const, source: "dev-deterministic" as const };
+      return { status: "unsupported" as const, source: "dev-deterministic" as const, decisions };
     }
     if (this.busy) throw new PreviewError(503);
     this.busy = true;
@@ -87,7 +90,7 @@ export class DevPreview {
         if (response.status !== 201) throw new PreviewError(502);
         bookings = await read();
       }
-      return { status: "ready" as const, source: "dev-deterministic" as const, spec, rejectedLatest, bookings };
+      return { status: "ready" as const, source: "dev-deterministic" as const, spec, rejectedLatest, decisions, bookings };
     } catch (e) {
       if (e instanceof PreviewError) throw e;
       throw new PreviewError(502);

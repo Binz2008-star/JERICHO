@@ -54,8 +54,17 @@ describe("workspace API", () => {
     const offline = createWorkspaceApi(async () => { throw new Error("offline"); });
     await expect(offline.projects()).rejects.toMatchObject({ status: 0 });
   });
+  it("rejects contradictory or duplicate preview decisions", async () => {
+    const ready = { status: "ready", source: "dev-deterministic", spec: { kind: "booking", locale: "en", appName: "Booking", theme: "default" }, rejectedLatest: true, bookings: [], decisions: [{ runId: "r1", supported: true }, { runId: "r2", supported: false }] };
+    const api = createWorkspaceApi(async () => json({ preview: ready }));
+    expect((await api.preview("p1")).decisions).toEqual(ready.decisions);
+    const contradictory = createWorkspaceApi(async () => json({ preview: { ...ready, rejectedLatest: false } }));
+    await expect(contradictory.preview("p1")).rejects.toMatchObject({ status: 502 });
+    const duplicate = createWorkspaceApi(async () => json({ preview: { ...ready, decisions: [{ runId: "r1", supported: true }, { runId: "r1", supported: false }] } }));
+    await expect(duplicate.preview("p1")).rejects.toMatchObject({ status: 502 });
+  });
   it("reads actual server project metadata", async () => {
-    const row = { id: "p1", locale: "ar", createdAt: "2026-12-04T00:00:00.000Z" };
+    const row = { id: "p1", locale: "ar", createdAt: "2026-12-04T00:00:00.000Z", title: "Booking app" };
     const api = createWorkspaceApi(async () => json({ projects: [row] }));
     expect(await api.projects()).toEqual([row]);
   });

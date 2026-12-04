@@ -2,21 +2,28 @@ import { RunStateSchema, type RunState } from "@jericho/shared";
 import type { Locale } from "@jericho/i18n";
 
 export type SessionUser = { id: string; name: string; email: string };
-export type Project = { id: string; locale: Locale; createdAt: string };
+export type Project = { id: string; locale: Locale; createdAt: string; title: string | null };
 export type SavedRun = { id: string; projectId: string; state: RunState; prompt: string };
 export type BookingInput = { customer: string; date: string; time: string };
 export type Booking = BookingInput & { id: string };
-export type Preview = { status: "unsupported"; source: "dev-deterministic" } | {
-  status: "ready"; source: "dev-deterministic"; spec: { kind: "booking"; locale: Locale; appName: string; theme: "default" | "luxury" }; rejectedLatest: boolean; bookings: Booking[];
+export type PreviewDecision = { runId: string; supported: boolean };
+export type Preview = { status: "unsupported"; source: "dev-deterministic"; decisions: PreviewDecision[] } | {
+  status: "ready"; source: "dev-deterministic"; spec: { kind: "booking"; locale: Locale; appName: string; theme: "default" | "luxury" }; rejectedLatest: boolean; bookings: Booking[]; decisions: PreviewDecision[];
 };
 function parsePreview(value: unknown): Preview {
   const o = object(value);
   if (o.source !== "dev-deterministic") throw new ApiError(502);
-  if (o.status === "unsupported") return { status: "unsupported", source: o.source };
+  const decisions = array(o.decisions).map(v => { const d = object(v); if (typeof d.supported !== "boolean") throw new ApiError(502); return { runId: str(d.runId), supported: d.supported }; });
+  if (decisions.length > 99 || new Set(decisions.map(d => d.runId)).size !== decisions.length) throw new ApiError(502);
+  if (o.status === "unsupported") {
+    if (decisions.some(d => d.supported)) throw new ApiError(502);
+    return { status: "unsupported", source: o.source, decisions };
+  }
   if (o.status !== "ready" || typeof o.rejectedLatest !== "boolean") throw new ApiError(502);
   const spec = object(o.spec);
   if (spec.kind !== "booking" || (spec.locale !== "ar" && spec.locale !== "en") || (spec.theme !== "default" && spec.theme !== "luxury")) throw new ApiError(502);
-  return { status: "ready", source: o.source, rejectedLatest: o.rejectedLatest,
+  if (!decisions.some(d => d.supported) || decisions.at(-1)?.supported !== !o.rejectedLatest) throw new ApiError(502);
+  return { status: "ready", source: o.source, rejectedLatest: o.rejectedLatest, decisions,
     spec: { kind: spec.kind, locale: spec.locale, theme: spec.theme, appName: str(spec.appName) },
     bookings: array(o.bookings).map(v => { const b = object(v); return { id: str(b.id), customer: str(b.customer), date: str(b.date), time: str(b.time) }; }) };
 }
@@ -47,7 +54,9 @@ function project(v: unknown): Project {
   if (o.locale !== "ar" && o.locale !== "en") throw new ApiError(502);
   const createdAt = str(o.createdAt);
   if (!Number.isFinite(Date.parse(createdAt))) throw new ApiError(502);
-  return { id: str(o.id), locale: o.locale, createdAt };
+  const title = o.title === null ? null : str(o.title);
+  if (title !== null && title.length > 240) throw new ApiError(502);
+  return { id: str(o.id), locale: o.locale, createdAt, title };
 }
 function savedRun(v: unknown): SavedRun {
   const o = object(v);

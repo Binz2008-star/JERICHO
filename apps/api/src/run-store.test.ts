@@ -168,7 +168,7 @@ describe("owned project persistence", () => {
     first.close();
     const reopened = await RunStore.openFile(path);
     try {
-      expect(reopened.listProjects(alice).map(p => p.id)).toEqual([run.projectId]);
+      expect(reopened.listProjects(alice).map(p => [p.id, p.title])).toEqual([[run.projectId, "booking"]]);
       expect(reopened.listProjectRuns(alice, run.projectId).map(r => [r.id, r.prompt])).toEqual([[run.id, "booking"], [next.id, "change theme"]]);
       expect(() => reopened.getProject(bob, run.projectId)).toThrow(RunStoreError);
       expect(() => reopened.listProjectRuns(bob, run.projectId)).toThrow(RunStoreError);

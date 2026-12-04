@@ -49,3 +49,5 @@ The earlier line above recorded `api 32`. On the identical tree `apps/api` repor
 
 ## Product integration — 2026-12-04
 - Integrate the evaluated deterministic parser into the previously browser-tested Studio branch. Preserve frozen evaluation inputs, results and product functionality. Browser acceptance and full CI must verify this integrated head; no production readiness claim.
+
+- Workspace UX: owner-filtered title derived from first prompt (no schema migration), and per-request supported/refused labels derived from reconstructed deterministic preview history, not execution receipts. Added response validation, title persistence assertion and browser checks for refusal, title and Arabic venue build. Full gates required at this head. Revert only this change if regressions arise.

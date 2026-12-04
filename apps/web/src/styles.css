@@ -174,3 +174,5 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
 .mobile-tabs button{color:var(--text-muted)}
 .mobile-tabs button[aria-current=true]{color:var(--accent)}
 @media(max-width:768px){.main{padding:.75rem}.logo small{display:none}.build{grid-template-columns:1fr;height:auto;min-height:0}.panel{min-height:65vh}.panel.mobile-hidden{display:none}.start{padding:7vh .3rem}.hero-copy{font-size:.9rem}.prompt-shell{padding:.7rem}.preview-content{padding:.65rem}.booking-app{min-height:60vh}.booking-form,.booking-list{padding:.85rem}.booking-fields{grid-template-columns:1fr}.workspace-nav{padding:.5rem}.mobile-tabs{background:#181a27}.auth-card{padding:1.4rem}}
+
+.project-card strong{overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}.request-decision{align-self:flex-end;font-size:.72rem;padding:.15rem .45rem;color:var(--text-muted)}.request-decision.supported{color:#b5dec8}.request-decision.refused{color:#f3b1a7}

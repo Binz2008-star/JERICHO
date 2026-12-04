@@ -15,6 +15,7 @@ export interface CreateRunInput {
 }
 
 export interface StoredProject {
+  readonly title: string | null;
   readonly id: string;
   readonly locale: "ar" | "en";
   readonly createdAt: string;
@@ -253,12 +254,12 @@ export class RunStore {
   }
 
   listProjects(principal: Principal): StoredProject[] {
-    const rows = this.db.exec("SELECT id, locale, created_at FROM projects WHERE user_id = ? ORDER BY created_at DESC, id LIMIT 100", [principal.userId]);
+    const rows = this.db.exec("SELECT p.id, p.locale, p.created_at, (SELECT substr(r.prompt,1,120) FROM runs r WHERE r.project_id = p.id AND r.user_id = p.user_id ORDER BY r.created_at ASC, r.rowid ASC LIMIT 1) FROM projects p WHERE p.user_id = ? ORDER BY p.created_at DESC, p.id LIMIT 100", [principal.userId]);
     return (rows[0]?.values ?? []).map(toProject);
   }
 
   getProject(principal: Principal, id: string): StoredProject {
-    const rows = this.db.exec("SELECT id, locale, created_at FROM projects WHERE id = ? AND user_id = ?", [id, principal.userId]);
+    const rows = this.db.exec("SELECT p.id, p.locale, p.created_at, (SELECT substr(r.prompt,1,120) FROM runs r WHERE r.project_id = p.id AND r.user_id = p.user_id ORDER BY r.created_at ASC, r.rowid ASC LIMIT 1) FROM projects p WHERE p.id = ? AND p.user_id = ?", [id, principal.userId]);
     const row = rows[0]?.values[0];
     if (!row) throw new RunStoreError("not_found", "project not found");
     return toProject(row);
@@ -450,7 +451,8 @@ export class RunStore {
 }
 
 function toProject(v: unknown[]): StoredProject {
-  return { id: String(v[0]), locale: String(v[1]) as "ar" | "en", createdAt: String(v[2]) };
+  const title = typeof v[3] === "string" ? v[3].replace(/\s+/g, " ").trim() : "";
+  return { id: String(v[0]), locale: String(v[1]) as "ar" | "en", createdAt: String(v[2]), title: title || null };
 }
 
 function toEvent(v: unknown[]): StoredEvent {
