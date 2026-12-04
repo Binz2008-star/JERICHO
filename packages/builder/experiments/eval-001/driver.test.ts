@@ -17,7 +17,9 @@ describe("driver (real LocalProcessSandbox, DEV ONLY)", () => {
     const by = Object.fromEntries(out.map((r) => [r.id, r]));
     expect(by["ar03"]).toMatchObject({ actual: "built", pass: true, lifecycleOk: true });
     expect(by["ar03"]?.lifecycle).toEqual({ previewOk: true, markersOk: true, persistedOk: true, noPromptEchoOk: true });
-    expect(by["en13"]).toMatchObject({ pass: true, lifecycleOk: true }); // <script> in prompt never reaches HTML
+    // Refuse injected markup completely. The frozen rubric still expects a build and
+    // MUST record this as a mismatch; the independent stub below still checks prompt echo.
+    expect(by["en13"]).toMatchObject({ expected: "built", actual: "unsupported", outcomeMatch: false, pass: false, lifecycleOk: null, ttfpMs: [] });
     expect(by["en05"]).toMatchObject({ actual: "unsupported", pass: true });
     expect(by["ar08"]).toMatchObject({ actual: "rejected_input", pass: true });
     expect(by["ar03"]?.ttfpMs).toHaveLength(2);
