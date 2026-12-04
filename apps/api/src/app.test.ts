@@ -406,7 +406,7 @@ describe("generation security review", () => {
       const { run } = await created.json() as { run: { id: string; projectId: string } };
       const request = post("/projects/" + run.projectId + "/runs/" + run.id + "/artifact", { confirm: true });
       // Ensure the test cannot hang indefinitely if the provider was never entered.
-      await Promise.race([entered, request.then(() => { throw new Error("provider not entered"); })]);
+      await Promise.race([entered, Promise.resolve(request).then(() => { throw new Error("provider not entered"); })]);
       try { expect((await post("/api/auth/sign-out", {})).status).toBe(200); }
       finally { release(); }
       const denied = await request;
