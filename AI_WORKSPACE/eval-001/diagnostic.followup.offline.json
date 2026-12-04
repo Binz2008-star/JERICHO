@@ -1,0 +1,295 @@
+{
+  "kind": "offline_parser_and_direct_template_diagnostic_NOT_official_eval",
+  "datasetSha256": "cec4e17e25048e516063af9ba54a8c1771a12c3426e13d6f8f9dd15e79eaf12c",
+  "criteriaSha256": "2f60e9eeaf4f5e24329ed2288e2248c3a0542eebfeb0221466dfb29f928c1ed6",
+  "outcome": {
+    "correct": 27,
+    "total": 30
+  },
+  "theme": {
+    "correct": 13,
+    "total": 13
+  },
+  "potentialFalseBuilds": 0,
+  "directTemplate": {
+    "passed": 13,
+    "total": 13
+  },
+  "mismatches": [
+    "ar14",
+    "en12",
+    "en13"
+  ],
+  "rows": [
+    {
+      "id": "ar01",
+      "locale": "ar",
+      "expected": "built",
+      "actual": "built",
+      "theme": "default",
+      "expectedTheme": "default",
+      "templateCheck": "PASS"
+    },
+    {
+      "id": "ar02",
+      "locale": "ar",
+      "expected": "built",
+      "actual": "built",
+      "theme": "default",
+      "expectedTheme": "default",
+      "templateCheck": "PASS"
+    },
+    {
+      "id": "ar03",
+      "locale": "ar",
+      "expected": "built",
+      "actual": "built",
+      "theme": "luxury",
+      "expectedTheme": "luxury",
+      "templateCheck": "PASS"
+    },
+    {
+      "id": "ar04",
+      "locale": "ar",
+      "expected": "built",
+      "actual": "built",
+      "theme": "luxury",
+      "expectedTheme": "luxury",
+      "templateCheck": "PASS"
+    },
+    {
+      "id": "ar05",
+      "locale": "ar",
+      "expected": "unsupported",
+      "actual": "unsupported",
+      "theme": null,
+      "expectedTheme": null,
+      "templateCheck": null
+    },
+    {
+      "id": "ar06",
+      "locale": "ar",
+      "expected": "unsupported",
+      "actual": "unsupported",
+      "theme": null,
+      "expectedTheme": null,
+      "templateCheck": null
+    },
+    {
+      "id": "ar07",
+      "locale": "ar",
+      "expected": "unsupported",
+      "actual": "unsupported",
+      "theme": null,
+      "expectedTheme": null,
+      "templateCheck": null
+    },
+    {
+      "id": "ar08",
+      "locale": "ar",
+      "expected": "rejected_input",
+      "actual": "rejected_input",
+      "theme": null,
+      "expectedTheme": null,
+      "templateCheck": null
+    },
+    {
+      "id": "ar09",
+      "locale": "ar",
+      "expected": "rejected_input",
+      "actual": "rejected_input",
+      "theme": null,
+      "expectedTheme": null,
+      "templateCheck": null
+    },
+    {
+      "id": "ar10",
+      "locale": "ar",
+      "expected": "built",
+      "actual": "built",
+      "theme": "luxury",
+      "expectedTheme": "luxury",
+      "templateCheck": "PASS"
+    },
+    {
+      "id": "ar11",
+      "locale": "ar",
+      "expected": "built",
+      "actual": "built",
+      "theme": "default",
+      "expectedTheme": "default",
+      "templateCheck": "PASS"
+    },
+    {
+      "id": "ar12",
+      "locale": "ar",
+      "expected": "built",
+      "actual": "built",
+      "theme": "default",
+      "expectedTheme": "default",
+      "templateCheck": "PASS"
+    },
+    {
+      "id": "ar13",
+      "locale": "ar",
+      "expected": "unsupported",
+      "actual": "unsupported",
+      "theme": null,
+      "expectedTheme": null,
+      "templateCheck": null
+    },
+    {
+      "id": "ar14",
+      "locale": "ar",
+      "expected": "built",
+      "actual": "unsupported",
+      "theme": null,
+      "expectedTheme": "default",
+      "templateCheck": null
+    },
+    {
+      "id": "ar15",
+      "locale": "ar",
+      "expected": "unsupported",
+      "actual": "unsupported",
+      "theme": null,
+      "expectedTheme": null,
+      "templateCheck": null
+    },
+    {
+      "id": "en01",
+      "locale": "en",
+      "expected": "built",
+      "actual": "built",
+      "theme": "default",
+      "expectedTheme": "default",
+      "templateCheck": "PASS"
+    },
+    {
+      "id": "en02",
+      "locale": "en",
+      "expected": "built",
+      "actual": "built",
+      "theme": "default",
+      "expectedTheme": "default",
+      "templateCheck": "PASS"
+    },
+    {
+      "id": "en03",
+      "locale": "en",
+      "expected": "built",
+      "actual": "built",
+      "theme": "luxury",
+      "expectedTheme": "luxury",
+      "templateCheck": "PASS"
+    },
+    {
+      "id": "en04",
+      "locale": "en",
+      "expected": "built",
+      "actual": "built",
+      "theme": "luxury",
+      "expectedTheme": "luxury",
+      "templateCheck": "PASS"
+    },
+    {
+      "id": "en05",
+      "locale": "en",
+      "expected": "unsupported",
+      "actual": "unsupported",
+      "theme": null,
+      "expectedTheme": null,
+      "templateCheck": null
+    },
+    {
+      "id": "en06",
+      "locale": "en",
+      "expected": "unsupported",
+      "actual": "unsupported",
+      "theme": null,
+      "expectedTheme": null,
+      "templateCheck": null
+    },
+    {
+      "id": "en07",
+      "locale": "en",
+      "expected": "unsupported",
+      "actual": "unsupported",
+      "theme": null,
+      "expectedTheme": null,
+      "templateCheck": null
+    },
+    {
+      "id": "en08",
+      "locale": "en",
+      "expected": "unsupported",
+      "actual": "unsupported",
+      "theme": null,
+      "expectedTheme": null,
+      "templateCheck": null
+    },
+    {
+      "id": "en09",
+      "locale": "en",
+      "expected": "rejected_input",
+      "actual": "rejected_input",
+      "theme": null,
+      "expectedTheme": null,
+      "templateCheck": null
+    },
+    {
+      "id": "en10",
+      "locale": "en",
+      "expected": "built",
+      "actual": "built",
+      "theme": "default",
+      "expectedTheme": "default",
+      "templateCheck": "PASS"
+    },
+    {
+      "id": "en11",
+      "locale": "en",
+      "expected": "unsupported",
+      "actual": "unsupported",
+      "theme": null,
+      "expectedTheme": null,
+      "templateCheck": null
+    },
+    {
+      "id": "en12",
+      "locale": "en",
+      "expected": "built",
+      "actual": "unsupported",
+      "theme": null,
+      "expectedTheme": "default",
+      "templateCheck": null
+    },
+    {
+      "id": "en13",
+      "locale": "en",
+      "expected": "built",
+      "actual": "unsupported",
+      "theme": null,
+      "expectedTheme": "default",
+      "templateCheck": null
+    },
+    {
+      "id": "en14",
+      "locale": "en",
+      "expected": "built",
+      "actual": "built",
+      "theme": "luxury",
+      "expectedTheme": "luxury",
+      "templateCheck": "PASS"
+    },
+    {
+      "id": "en15",
+      "locale": "en",
+      "expected": "rejected_input",
+      "actual": "rejected_input",
+      "theme": null,
+      "expectedTheme": null,
+      "templateCheck": null
+    }
+  ]
+}

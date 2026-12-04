@@ -1,0 +1,44 @@
+name: eval-001-followup
+on:
+  push:
+    branches: [feature/fix-deterministic-interpreter-eval001]
+permissions: { contents: read }
+jobs:
+  evaluate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - name: Frozen official evaluation (dev only)
+        run: pnpm --filter @jericho/builder run eval --adapter dev --out-dir "$RUNNER_TEMP/eval-001-followup"
+      - name: Enforce owner acceptance gates
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import { readFileSync } from 'node:fs';
+          const r = JSON.parse(readFileSync(process.env.RUNNER_TEMP + '/eval-001-followup/results.dev-deterministic.json', 'utf8'));
+          assert.equal(r.meta.adapterKind, 'dev-deterministic');
+          assert.equal(r.meta.git.head, process.env.GITHUB_SHA);
+          assert.equal(r.digests.datasetSha256, 'cec4e17e25048e516063af9ba54a8c1771a12c3426e13d6f8f9dd15e79eaf12c');
+          assert.equal(r.digests.criteriaSha256, '2f60e9eeaf4f5e24329ed2288e2248c3a0542eebfeb0221466dfb29f928c1ed6');
+          const s = r.summary;
+          assert.equal(s.outcome.total, 30);
+          assert.ok(s.outcome.correct >= 27, 'C1 below 90%');
+          assert.ok(s.spec.total > 0 && s.spec.correct === s.spec.total, 'C2 failed');
+          assert.equal(s.lifecycle.total, r.cases.filter(c => c.actual === 'built').length);
+          assert.ok(s.lifecycle.total > 0 && s.lifecycle.correct === s.lifecycle.total, 'C3 failed');
+          assert.equal(s.falseSuccess.count, 0, 'C4 failed');
+          assert.ok(r.cases.every(c => c.expected === 'built' || c.actual !== 'built'), 'unexpected build even without a preview');
+          console.log('C1-C4 owner acceptance gates PASS');
+          JS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eval-001-followup-results
+          path: ${{ runner.temp }}/eval-001-followup/
+          if-no-files-found: ignore
+          retention-days: 7
