@@ -44,3 +44,25 @@ describe("restricted parser independent regressions", () => {
     else expect(result.ok && result.spec.theme).toBe(theme);
   });
 });
+
+ // Review of external bundle e8fa777. These are separate security/product regressions,
+ // not replacements for the frozen Eval-001 dataset or evidence of live AI safety.
+describe("reject silent loss of requested capabilities", () => {
+  it.each([
+    "Create a booking app; export all customer data",
+    "Build a booking app, encrypt the database",
+    "Create a booking app; also support refunds",
+    "Create a booking app without time",
+    "أنشئ تطبيق حجوزات؛ احذف جميع الملفات",
+    "Create a booking app; delete all files",
+  ])("rejects unimplemented extra requirement: %s", prompt => {
+    expect(bookingTheme(prompt)).toBeNull();
+    expect(interpretDev(prompt, "en").ok).toBe(false);
+  });
+  it.each(["Make it elegant without customers", "Make it simple without date"])("rejects mixed edit: %s", prompt => {
+    const first = interpretDev("booking app", "en");
+    if (!first.ok) throw new Error("valid starting spec required");
+    expect(changeTheme(prompt)).toBeNull();
+    expect(applyChangeDev(first.spec, prompt).ok).toBe(false);
+  });
+});
